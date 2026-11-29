@@ -32,14 +32,20 @@ const CX_PEOPLE = {
   ghina: { name: 'Ghina', role: 'Grades 6–9 teacher', ai: 'Claude Hiba', look: { top: '#2E6FB5', prop: 'book', skin: '#E2A97E', hair: '#712B13', style: 'wrap' } },
   inaam: { name: 'Inaam', role: 'Grades 10–12 teacher', ai: 'Claude Hiba', look: { top: '#7B4FB8', prop: 'book', skin: '#C58B62', hair: '#1A1A1A', style: 'long' } },
   walid: { name: 'Walid', role: 'Director, Family Centre', ai: 'ChatGPT', look: { top: '#C2410C', prop: 'shield', skin: '#C58B62', hair: '#2C2C2A', style: 'short' } },
-  kamel: { name: 'Kamel', role: 'Minister of Education', ai: 'Claude Hiba', look: { top: '#2C2C2A', prop: 'plan', skin: '#E2A97E', hair: '#B4B2A9', style: 'short' } }};
+  kamel: { name: 'Kamel', role: 'Minister of Education', ai: 'Claude Hiba', look: { top: '#2C2C2A', prop: 'plan', skin: '#E2A97E', hair: '#B4B2A9', style: 'short' }  },
+  /* added by Hiba on 28 Nov 2026: the language professors work after Saad; Bob checks nothing was missed before launch; Rasha judges the whole design with fresh eyes */
+  profar: { name: 'Arabic professor', role: 'PhD, Arabic curriculum and voice auditor', ai: 'Claude Hiba', look: { top: '#0F6E56', prop: 'book', hat: 'grad', skin: '#C58B62', hair: '#2C2C2A', style: 'wrap' } },
+  profen: { name: 'English professor', role: 'PhD, English curriculum and voice auditor', ai: 'Claude Hiba', look: { top: '#185FA5', prop: 'book', hat: 'grad', skin: '#F1D3BC', hair: '#633806', style: 'short' } },
+  proffr: { name: 'French professor', role: 'PhD, French curriculum and voice auditor', ai: 'Claude Hiba', look: { top: '#7B4FB8', prop: 'book', hat: 'grad', skin: '#E2A97E', hair: '#412402', style: 'long' } },
+  bob: { name: 'Bob', role: 'Launch Readiness Auditor', ai: 'Claude Hiba', look: { top: '#5F5E5A', prop: 'glass', skin: '#F5C9A8', hair: '#712B13', style: 'short' } },
+  rasha: { name: 'Rasha', role: 'Independent Design Auditor', ai: 'ChatGPT', look: { top: '#C2410C', prop: 'pencil', skin: '#E2A97E', hair: '#1A1A1A', style: 'long' } }};
 const CX_BLD = [
   { id: 'office', name: 'Your office', who: 'Hiba · Ibrahim · 3 AI teams', look: 'Your 3D office, as it is' },
   { id: 'lab', name: 'Testing Lab', lead: 'omar', look: 'Blue glass with a dome' },
-  { id: 'studio', name: 'Design and Marketing Studio', lead: 'mohammad', look: 'Purple glass, colourful sign on the roof' },
-  { id: 'school', name: 'School', lead: 'saad', look: 'Clock tower, flag and four coloured doors' },
+  { id: 'studio', name: 'Design and Marketing Studio', lead: 'mohammad', team: ['rasha'], look: 'Purple glass, colourful sign on the roof' },
+  { id: 'school', name: 'School', lead: 'saad', team: ['profar', 'profen', 'proffr'], look: 'Clock tower, flag and four coloured doors' },
   { id: 'family', name: 'Family Centre', lead: 'walid', look: 'A warm house with a red roof' },
-  { id: 'ministry', name: 'Ministry', lead: 'kamel', look: 'White, with columns' },
+  { id: 'ministry', name: 'Ministry', lead: 'kamel', team: ['bob'], look: 'White, with columns' },
   { id: 'launch', name: 'Launch pad', who: '3 to 5 real families first', look: 'An apricot circle' }];
 const CX_DOORS = [
   { id: 'kg', name: 'KG', lead: 'tia', colour: '#E0B02E' }, { id: 'g15', name: 'Grades 1–5', lead: 'tala', colour: '#2F9A5C' },
@@ -146,6 +152,50 @@ function cxStartNow(id) {
     () => { openGH(newIssueURL(title, b, 'push,command-center')); toast('▶ GitHub opened. Press the green Submit there: the job then goes first in line.'); });
 }
 
+/* ---------------------------------------------------------------- a job's story (Hiba, 27 Nov 2026, #167): its past, from the
+   git history of docs/launch-jobs.json (S.jobs.history, built by build_snapshot.py), where it is now and what it waits
+   for, and what is still ahead on its route, with whose turn takes it next and when it should be finished. */
+const cxHist = j => (((window.WS_SNAPSHOT.jobs || {}).history || {})[j.id]) || [];
+const cxDay = iso => { try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Beirut', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)); } catch (e) { return iso; } };
+function cxEventText(e, prev) {
+  const name = e.at ? cxStop(e.at).name : '';
+  if (e.status === 'done') return prev ? 'Finished: approved all the way' : 'Recorded as already done';
+  if (e.status === 'not-started') return 'Added to the job list';
+  if (e.status === 'sent-back') return `Sent back to ${name || 'the office'} to be fixed`;
+  if (!prev || prev.status === 'not-started') return e.at && e.at !== 'office' ? `Started; now at the ${name}` : 'Started: being built in the office';
+  if (prev.status === 'sent-back' && e.at === 'office') return 'Being fixed in the office';
+  return e.at === 'office' ? 'Back in the office' : `${prev.at === 'office' ? 'Built in the office; ' : prev.at && prev.at !== e.at ? 'the ' + cxStop(prev.at).name + ' approved it; ' : ''}moved to the ${name}`;
+}
+function cxLateBy(due) { const h = Math.round((Date.now() - due) / 36e5); return h < 1 ? 'less than an hour' : h < 48 ? plural(h, 'hour') : plural(Math.round(h / 24), 'day'); }
+function cxWaitsFor(j) {
+  if (j.status === 'done') return '';
+  if (cxBlocked(j)) return 'your decision';
+  if (j.status === 'sent-back') return 'the fix you asked for';
+  if (j.status === 'not-started') return cxPushFor(j) ? `${cxShortAI(j.owner)}'s next turn (you pressed Start now)` : `${cxShortAI(j.owner)} to start it`;
+  const s = cxStop(cxAt(j)); return cxAt(j) === 'office' ? `${cxShortAI(j.owner)} to finish building it` : `the ${s.name}'s check: "${s.question}"`;
+}
+function cxStoryHTML(j) {
+  const H = cxHist(j), r = cxRoute(j), i = j.status === 'done' ? r.length : j.status === 'not-started' ? -1 : r.indexOf(cxAt(j));
+  const past = H.map((e, n) => `<li class="ok"><span class="cx-st-dot" aria-hidden="true">✓</span><span><strong>${esc(cxDay(e.date))}</strong> · ${esc(cxEventText(e, H[n - 1]))}${e.by ? ` · ${esc(cxShortAI(e.by))}` : ''}${e.pr ? ` · <a href="${esc(e.url)}" target="_blank" rel="noopener">PR #${e.pr} ↗</a>` : ''}${e.now ? `<br><small>What it found then: ${esc(e.now)}</small>` : ''}</span></li>`);
+  const p = cxPlan(j), next = j.status === 'done' ? null : cxSlots(j.owner, 1)[0];
+  const now = j.status === 'done' ? [] : [`<li class="now${j.status === 'sent-back' ? ' back' : ''}"><span class="cx-st-dot" aria-hidden="true">●</span><span><strong>Now</strong> · ${esc(cxNowAt(j))} · ${esc(cxShortAI(j.owner))} has it${cxWaitsFor(j) ? ` · waiting for ${esc(cxWaitsFor(j))}` : ''}${next ? `<br><small>${esc(cxShortAI(j.owner))}'s next turn: ${esc(cxWhen(next))}</small>` : ''}</span></li>`];
+  const ahead = j.status === 'done' ? [] : [...r.slice(i + 1).map(k => cxStop(k).name), 'You (launch)'].map(n => `<li class="ahead"><span class="cx-st-dot" aria-hidden="true">○</span><span>${esc(n)}</span></li>`);
+  const finish = !p || p.blocked ? '' : p.late ? `<p class="cx-plan late"><strong>Late by ${esc(cxLateBy(p.due))}:</strong> it should have been finished by ${esc(cxWhen(p.due))}.</p>` : `<p class="small">Planned finish: <strong>${esc(cxWhen(p.due))}</strong></p>`;
+  if (!past.length && !now.length) return '';
+  return `<details class="cx-story"${cxLate(j) ? ' open' : ''}><summary>Its story${past.length ? ` (${plural(past.length, 'step')} so far)` : ''}</summary>
+    <ol class="cx-story-l" aria-label="Its story: past, now and ahead">${past.join('')}${past.length ? '' : '<li class="ok"><span class="cx-st-dot" aria-hidden="true">✓</span><span class="small muted">No earlier step recorded on GitHub yet.</span></li>'}${now.join('')}${ahead.join('')}</ol>${finish}</details>`;
+}
+/* "Passed through here": every job that reached this building, when, and what happened next (from the same history). */
+function cxPassedThrough(id) {
+  const rows = [];
+  cxJobs().forEach(j => { const H = cxHist(j); H.forEach((e, n) => { if (e.at !== id || (H[n - 1] && H[n - 1].at === id && H[n - 1].status === e.status)) return;
+    const after = H.slice(n + 1).find(x => x.at !== id || x.status !== e.status);
+    const res = !after ? (j.status === 'done' ? 'Done' : 'Still here') : after.status === 'done' ? 'Approved, job done' : after.status === 'sent-back' ? 'Sent back to be fixed' : after.at ? `Approved, moved on to the ${cxStop(after.at).name}` : 'Moved on';
+    rows.push({ j, date: e.date, res, cls: !after ? 'now' : after.status === 'sent-back' ? 'back' : 'ok', url: e.url }); }); });
+  rows.sort((a, b) => (a.date < b.date ? 1 : -1));
+  return `<h2>Passed through here</h2>${rows.length ? `<ul class="cx-passed">${rows.map(x => `<li class="${x.cls}"><button type="button" class="linkbtn" data-cxjob="${esc(x.j.id)}">${esc(x.j.title)}</button><small>${esc(cxDay(x.date))} · ${esc(x.res)} · <a href="${esc(x.url)}" target="_blank" rel="noopener">record ↗</a></small></li>`).join('')}</ul>` : '<div class="empty small">No job has passed through here yet.</div>'}`;
+}
+
 /* One card per job: name, progress bar, Now at, Next stop, a line of dots for its steps. A sent-back job is a dashed
    card with the reason in plain words. Technical details stay behind "Show details". */
 function cxJobCard(j, opts) {
@@ -161,6 +211,7 @@ function cxJobCard(j, opts) {
     ${cxPlanLine(j)}
     ${cxStartBtn(j)}
     ${cxDots(j)}
+    ${cxStoryHTML(j)}
     ${o.owner === false ? '' : `<p class="small muted cx-owner">${CH.svg(CH.robot(cxAIKey(j.owner)), 20)} ${esc(j.owner)}${j.forLaunch === false ? ' · after launch' : ''}</p>`}
     <details class="cx-more"><summary>Show details</summary><p class="small">${esc(j.details || 'No details recorded.')}</p>${links ? `<p class="small">${links}</p>` : ''}</details>
   </article>`;
@@ -422,10 +473,12 @@ function cxBuilding(id) {
     <a class="ghost cx-back" href="#campus">← Back to campus</a>
     <p class="eyebrow">Inside the ${esc(b.name.replace(/^Design and Marketing /, ''))}</p><h1>${esc(b.name)}</h1>
     <div class="cx-lead">${CH.svg(CH.person(p.look), 56)}<div><p><strong>${esc(p.name)}, ${esc(p.role)}</strong></p><p class="small">"${esc(stop.question)}" · ${plural(cxJobsAt(id).length, 'job')} here</p><p class="small muted">Played by ${esc(p.ai)} (an AI role).</p></div></div>
+    ${(b.team || []).length ? `<div class="cx-team"><p class="small"><strong>${id === 'school' ? 'After Saad' : 'Working with ' + esc(p.name)}</strong></p><ul>${b.team.map(k => { const t = CX_PEOPLE[k]; return `<li>${CH.svg(CH.person(t.look), 40)}<span><strong>${esc(t.name)}</strong><small>${esc(t.role)} · ${esc(t.ai)}</small></span></li>`; }).join('')}</ul>${id === 'school' ? '<p class="small muted">Each professor checks the curriculum and every spoken word in their language, then hands the work to the door for the child\'s age.</p>' : ''}</div>` : ''}
     ${doors}
     <h2>${door ? `Jobs at ${esc(CX_DOORS.find(d => d.id === door).name)}` : `Jobs in the ${esc(b.name.replace(/^Design and Marketing /, ''))} now`}</h2>
     <div class="cx-cards">${jobs.map(j => cxJobCard(j)).join('') || `<div class="empty small">No job is here right now. ${id === 'lab' ? 'Jobs come here from the office once they are built.' : 'Jobs reach this building after the ones before it approve them.'}</div>`}</div>
     ${studio}
+    ${cxPassedThrough(id)}
     <h2>Talk to ${esc(p.name)}</h2>${cxTalkHTML('b-' + id, [`${p.name} (${p.ai})`], `Talk to ${p.name} (${b.name})`, `${p.name}, ${p.role} (played by ${p.ai})`).replace(/data-cxsend=/, `data-cxai="${esc(p.ai)}" data-cxsend=`)}
   </div>`;
 }

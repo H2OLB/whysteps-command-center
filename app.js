@@ -906,10 +906,46 @@ function hqStamps() {
   const canMulti = front.id !== 'site-link' && real.length >= 2;
   if (M) return `<div class="stamps" role="group" aria-label="Pick every answer that applies">${real.map(o => `<button class="stamp pick${M.includes(o) ? ' picked' : ''}" type="button" data-pick="${esc(front.id)}" data-opt="${esc(o)}" aria-pressed="${M.includes(o)}"><span>${esc(cap(o))}</span></button>`).join('')}
     <button class="stamp rec" type="button" data-quickmulti="${esc(front.id)}"><span>✓ Stamp my choices</span></button>
+    <button class="chip multi" type="button" data-editans="${esc(front.id)}" data-frommulti="1">✏️ Edit these words first</button>
     <button class="chip multi" type="button" data-multitoggle="${esc(front.id)}">Back to one answer</button></div>`;
   return `${heldLine}<div class="stamps" role="group" aria-label="Your answer">${site}${front.opts.map(o => `<button class="stamp${/recommend/i.test(o) ? ' rec' : ''}" type="button" data-quickdec="${esc(front.id)}" data-opt="${esc(o)}"><span>${esc(cap(o))}</span></button>`).join('')}
     ${front.id === 'site-link' ? '' : `<button class="stamp back" type="button" data-sendback="${esc(front.id)}"><span>↩ Send back to fix</span></button><button class="stamp angry" type="button" data-angry="${esc(front.id)}" title="Half a job, or no explanation: back to the office until it is done 100%"><span>😡 Not done properly</span></button>`}
-    ${canMulti ? `<button class="chip multi" type="button" data-multitoggle="${esc(front.id)}">☑ More than one answer applies</button>` : ''}</div>`;
+    ${canMulti ? `<button class="chip multi" type="button" data-multitoggle="${esc(front.id)}">☑ More than one answer applies</button>` : ''}
+    ${front.id === 'site-link' || !front.dec ? '' : ownAnswerBtns(front.id, 'chip multi')}</div>`;
+}
+/* ✏️ Edit this answer and 💬 My own answer (Hiba, 27 Nov 2026, #167): she can change an answer's words a little, or write a
+   completely different solution. Either is sent as her decision (Choice: "Edited answer: …" or "Own answer", her words in
+   the body), never as a comment, and the team treats it as the decision (README, "Recording decisions"). */
+const ownAnswerBtns = (id, cls) => `<button class="${cls}" type="button" data-editans="${esc(id)}">✏️ Edit this answer</button><button class="${cls}" type="button" data-ownans="${esc(id)}">💬 My own answer</button>`;
+function answerOpts(id) {
+  const q = officeQueue().find(x => x.id === id), p = pendingList().find(x => x.id === id) || S.decisions.pending.find(x => x.id === id) || {};
+  const o = q && q.opts ? q.opts : p.options && p.options.length ? p.options : ['Approve'];
+  return o.filter(x => !/^not yet$/i.test(x) && !/^change it/i.test(x));
+}
+function answerSheet(id, mode, picks) {
+  const p = pendingList().find(x => x.id === id) || S.decisions.pending.find(x => x.id === id); if (!p) return;
+  const own = mode === 'own', opts = answerOpts(id), L = (picks || []).filter(o => opts.includes(o));
+  openSheet(`<p class="muted small">${own ? '💬 My own answer' : '✏️ Edit this answer'}</p><h2 id="sheetTitle">${esc(p.title)}</h2>
+    ${own ? `<p>Write a completely different solution, in your own words. It is sent as <strong>your decision</strong>, not as a comment: the team does what you write.</p>`
+      : `<p>Pick one answer, or several, then change the words in the box before you send. It is sent as <strong>your decision</strong>.</p>
+      <div class="opts" role="group" aria-label="Answers to start from">${opts.map(o => `<button class="opt" type="button" data-anspick="${esc(o)}" aria-pressed="${L.includes(o)}">${esc(cap(o))}</button>`).join('')}</div>`}
+    <label class="small muted" for="ansText">${own ? 'Your answer' : 'The words that will be sent (change them as you like)'}</label>
+    <textarea id="ansText" rows="5" data-touched="" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px" placeholder="${own ? 'For example: do neither; instead…' : 'Pick an answer above, or type here'}">${own ? '' : esc(L.map(cap).join(' + '))}</textarea>
+    <div class="row" style="margin-top:8px"><button class="primary" type="button" data-ansgo="${esc(id)}" data-ansmode="${own ? 'own' : 'edit'}">✓ Send as my decision</button>
+      ${own ? `<button class="ghost" type="button" data-editans="${esc(id)}">✏️ Start from an answer instead</button>` : `<button class="ghost" type="button" data-ownans="${esc(id)}">💬 Write my own instead</button>`}</div>`);
+  setTimeout(() => $('#ansText')?.focus(), 30);
+}
+function answerGo(t) {
+  const id = t.dataset.ansgo, txt = ($('#ansText')?.value || '').trim(), p = pendingList().find(x => x.id === id) || S.decisions.pending.find(x => x.id === id);
+  if (!p) return;
+  if (txt.length < 3) { toast('Write your answer in the box first.'); $('#ansText')?.focus(); return; }
+  if (SECRET.test(txt)) { toast('That looks like a password or key. Never put it on GitHub.'); return; }
+  const picks = [...document.querySelectorAll('#sheet [data-anspick][aria-pressed="true"]')].map(b => b.dataset.anspick);
+  const choice = t.dataset.ansmode === 'edit' && picks.length ? `Edited answer: ${picks.join(' + ')}` : 'Own answer';
+  saveDraft(id, { choice, comment: txt }); const m = decisionMessage(p, drafts[id]); closeSheet();
+  sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels }, () => { openGH(newIssueURL(m.title, m.body, m.labels)); toast('🚀 GitHub opened with your answer. It counts once you press the green Submit there.'); });
+  if (st.multi) st.multi[id] = null;
+  if (st.view === 'now' && st.office) { sent[id] = new Date().toISOString(); store.set('sent-to-github', sent); setTimeout(() => { if (st.view === 'now') renderNow(); }, 300); }
 }
 function hqHTML() {
   const room = st.room || 'office', brk = onBreak(), q = officeQueue(), front = q[0];
@@ -1454,7 +1490,7 @@ function officeHTML() {
         ? `<div class="desk-controls compact" role="group" aria-label="Your desk controls"><span class="break-note"><strong>${esc(BREAKS[brk.kind])}</strong> since ${fmt(brk.since).split(', ').pop()} · the team waits</span>${keycap('back-from-break', "I'm back", 'backbreak')}</div><p class="small muted">Nobody comes to your desk during your break. Your papers keep their places in the line. This is only on this device; nothing is sent to GitHub.</p>`
         : `${front ? `<div class="asker"><span class="mini">${CH.svg(v.kind === 'ai' ? CH.robot(v.key) : CH.person(v.look), 44)}</span><div><p class="who-line"><strong>${esc(v.name)}</strong>${store.get('queue', { end: [] }).end.includes(front.id) ? '<span class="later">Left to the end</span>' : ''}<span>${esc(v.kind === 'ai' ? 'AI workspace' : deptPlain(roleBy[v.n]?.dept))}</span></p><p class="small muted" style="margin:2px 0 0">asks you to decide:</p></div></div>
         <h3 class="question">${esc(front.title)}</h3>
-        ${front.dec ? `${explainBtn(front.id)}<div class="opts">${opts.map(o => `<button class="opt" type="button" data-quickdec="${esc(front.id)}" data-opt="${esc(o)}">${esc(cap(o))}</button>`).join('')}${front.id === 'site-link' ? '' : `<button class="opt angry" type="button" data-angry="${esc(front.id)}" title="Half a job, or no explanation: back to the office until it is done 100%">😡 Not done properly</button>`}</div><p class="small muted">${DB ? 'Your answer goes in your 📮 box; 🚀 Send all sends the box to GitHub at once.' : 'Stamping opens GitHub with your answer filled in 🚀 It is recorded once you press the green Submit.'} ${src(front.url, 'The full question')}</p>`
+        ${front.dec ? `${explainBtn(front.id)}<div class="opts">${opts.map(o => `<button class="opt" type="button" data-quickdec="${esc(front.id)}" data-opt="${esc(o)}">${esc(cap(o))}</button>`).join('')}${front.id === 'site-link' ? '' : `<button class="opt angry" type="button" data-angry="${esc(front.id)}" title="Half a job, or no explanation: back to the office until it is done 100%">😡 Not done properly</button>`}</div>${front.id === 'site-link' ? '' : `<div class="row">${ownAnswerBtns(front.id, 'chip')}</div>`}<p class="small muted">${DB ? 'Your answer goes in your 📮 box; 🚀 Send all sends the box to GitHub at once.' : 'Stamping opens GitHub with your answer filled in 🚀 It is recorded once you press the green Submit.'} ${src(front.url, 'The full question')}</p>`
           : front.called ? `<p class="small">${esc(front.sub || '')}</p>${quickBox('call2-' + front.n, 'All three', `Question for #${front.n}`, '', `Ask #${front.n} anything`)}<button class="ghost" type="button" data-dismisscall="${front.n}">✓ Thanks, back to work</button>`
           : `<div class="row"><a class="primary" href="${esc(front.open)}" target="_blank" rel="noopener" data-sentdone="${esc(front.id)}">Open the website ${icon('ext')}</a></div><p class="small muted">${esc(front.sub || '')}</p>`}`
         : `<h3>Nobody is waiting at your desk</h3><p class="small muted">Every decision that is yours is either recorded on GitHub or waiting for you to press the green Submit there.</p>`}
@@ -1698,6 +1734,7 @@ function decisionCard(p) {
     <div class="row" style="justify-content:space-between"><span class="pill">${esc(p.kind)}</span>${src(p.url)}</div>
     <h3>${esc(p.title)}</h3>
     ${explainBtn(p.id)}${opts.length ? `<div class="opts" role="group" aria-label="Your answer">${opts.map(o => `<button class="opt" type="button" data-opt="${esc(o)}" aria-pressed="${dr.multi ? (dr.choice || '').split(' + ').includes(o) : dr.choice === o}">${esc(o)}</button>`).join('')}</div>${opts.filter(o => !/^not yet$/i.test(o) && !/^change it/i.test(o)).length >= 2 ? `<button class="chip multi" type="button" data-cardmulti aria-pressed="${!!dr.multi}">${dr.multi ? '☑ Several answers: on' : '☑ More than one answer applies'}</button>` : ''}` : ''}
+    ${opts.length ? `<div class="row">${ownAnswerBtns(p.id, 'chip')}</div>` : ''}
     <label class="small muted">Comment${opts.length ? ' (optional)' : ''}<textarea data-comment placeholder="${opts.length ? 'Anything the team should know' : 'Your decision, in your words'}">${esc(dr.comment || '')}</textarea></label>
     <div class="row"><button class="primary" type="button" data-record>Record decision on GitHub</button><button class="ghost" type="button" data-askclaude>${icon('copy')}Ask Claude to record</button></div>
     <div id="st-${esc(p.id)}">${stateHTML(p.id)}</div></article>`;
@@ -2052,6 +2089,14 @@ ${body}`, 'Request for Claude');
   if (t.dataset.askteam) { const x = nowItems().u.find(i => i.id === t.dataset.askteam); Object.assign(msgDraft, { to: 'All three', thread: '', subject: 'Who takes: ' + x.title, project: 'Review v2 urgent problems', roles: '', links: x.url, text: `${x.title} (${x.tag}) has no account taking it yet. Who takes it?` }); store.set('message-draft', msgDraft); location.hash = 'messages'; return; }
   if (t.dataset.multitoggle) { const id = t.dataset.multitoggle; st.multi = st.multi || {}; st.multi[id] = st.multi[id] ? null : []; const y = scrollY; renderNow(); scrollTo(0, y); return; }
   if (t.dataset.pick) { const id = t.dataset.pick, L = (st.multi && st.multi[id]) || [], o = t.dataset.opt, i = L.indexOf(o); if (i >= 0) L.splice(i, 1); else L.push(o); t.setAttribute('aria-pressed', i < 0); t.classList.toggle('picked', i < 0); return; }
+  if (t.dataset.editans) { const id = t.dataset.editans, card = t.closest('[data-dec]'), d = drafts[id] || {};
+    const picks = t.dataset.frommulti ? ((st.multi && st.multi[id]) || []) : card ? (d.choice || '').split(' + ').filter(Boolean) : [];
+    return answerSheet(id, 'edit', picks); }
+  if (t.dataset.ownans) return answerSheet(t.dataset.ownans, 'own');
+  if (t.dataset.anspick) { const on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', String(on)); const ta = $('#ansText');
+    if (ta && !ta.dataset.touched) ta.value = [...document.querySelectorAll('#sheet [data-anspick][aria-pressed="true"]')].map(b => cap(b.dataset.anspick)).join(' + ');
+    return; }
+  if (t.dataset.ansgo) return answerGo(t);
   if (t.dataset.quickmulti) { const L = (st.multi && st.multi[t.dataset.quickmulti]) || []; if (!L.length) { toast('Pick at least one answer first.'); return; } t.dataset.quickdec = t.dataset.quickmulti; t.dataset.opt = L.join(' + '); st.multi[t.dataset.quickmulti] = null; }
   if (t.dataset.quickdec) { if (t.closest('#sheet')) closeSheet(); const p = S.decisions.pending.find(x => x.id === t.dataset.quickdec) || (t.dataset.quickdec === 'site-link' ? { id: 'site-link', kind: 'Website check', title: 'Does the website open for Hiba?', url: S.website.githubUrl } : null); if (!p) return; saveDraft(p.id, { choice: t.dataset.opt }); const m = decisionMessage(p, drafts[p.id]); sendOut({ kind: 'decision', key: 'dec-' + p.id, title: m.title, body: m.body, labels: m.labels }, () => { openGH(newIssueURL(m.title, m.body, m.labels)); toast('🚀 GitHub opened with your answer. It counts once you press the green Submit there.'); });
     if (st.view === 'now' && st.office) { sent[p.id] = new Date().toISOString(); store.set('sent-to-github', sent); stampFX(t); const f = $('.visitor.front'); if (f) f.classList.add('leaving', 'happy'); setTimeout(() => { if (st.view === 'now') renderNow(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600); }
@@ -2103,6 +2148,7 @@ document.addEventListener('input', e => {
   if (t.id === 'roleq') { st.q = t.value; const pos = t.selectionStart; renderHQ(); const n = $('#roleq'); n.focus(); n.setSelectionRange(pos, pos); }
   if (t.id === 'aq') { st.aq = t.value; const pos = t.selectionStart; renderActivity(); const n = $('#aq'); n.focus(); n.setSelectionRange(pos, pos); }
   if (t.id === 'meetText') { MD().text = t.value; store.set('meeting-draft', MD()); }
+  if (t.id === 'ansText') t.dataset.touched = '1';
   if (t.matches('[data-comment]')) saveDraft(t.closest('[data-dec]').dataset.dec, { comment: t.value });
   if (t.closest('#compose') && t.id !== 'm-thread') { readCompose(); if (t.id === 'm-text' || t.id === 'm-roles' || t.id === 'm-links' || t.id === 'm-subject') { const sec = SECRET.test(msgDraft.text + msgDraft.subject + msgDraft.links); const bad = (msgDraft.roles.match(/\d+/g) || []).some(n => +n < 1 || +n > 116); ['m-github', 'm-claude'].forEach(i => { const b = $('#' + i); if (b) b.disabled = sec || bad; }); } }
 });

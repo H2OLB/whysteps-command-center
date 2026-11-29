@@ -205,3 +205,24 @@ button.cx-stop-b:hover{border-color:var(--teal)}
 .cx-plan.blocked{background:#FFF4E2}.cx-plan.late{background:#FDECEC;color:#7A1410}
 .cx-start{margin:6px 0 4px;display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .cx-stop.late .cx-stop-b{outline:2px solid #D9534F;outline-offset:-2px;border-radius:14px}.cx-stop.late small{color:#A3231B;font-weight:700}
+/* A job's story and "Passed through here" (Hiba, 27 Nov 2026, #167) */
+.cx-story summary{cursor:pointer;color:var(--teal);font-weight:700;min-height:44px;display:flex;align-items:center;font-size:14px}
+.cx-story-l{list-style:none;margin:4px 0 6px;padding:0 0 0 4px;border-left:2px solid var(--line)}
+.cx-story-l li{display:flex;gap:8px;align-items:flex-start;padding:4px 0 4px 6px;font-size:14px;line-height:1.4}
+.cx-story-l small{color:var(--muted)}
+.cx-st-dot{flex:0 0 20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-left:-17px;background:var(--paper);border:2px solid var(--muted)}
+.cx-story-l li.ok .cx-st-dot{border-color:var(--cx-done);color:var(--cx-done)}
+.cx-story-l li.now .cx-st-dot{border-color:var(--cx-move);color:var(--cx-move)}
+.cx-story-l li.now.back .cx-st-dot{border-color:var(--cx-back);color:var(--cx-back)}
+.cx-story-l li.ahead{color:var(--muted)}
+.cx-passed{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.cx-passed li{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-left:4px solid var(--cx-done);border-radius:10px;background:var(--paper)}
+.cx-passed li.now{border-left-color:var(--cx-move)}.cx-passed li.back{border-left-color:var(--cx-back)}
+.cx-passed .linkbtn{text-align:left;font-weight:700;min-height:32px}
+.cx-passed small{color:var(--muted);font-size:13px}
+
+/* the people who work beside a building's leader (Hiba, 28 Nov 2026) */
+.cx-team ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.cx-team li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cx-team li span { display: flex; flex-direction: column; min-width: 0; }
+.cx-team small { color: var(--muted, #5F5E5A); }

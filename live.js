@@ -12,6 +12,21 @@
    5. If GitHub can't be reached or the key fails, it says so plainly and shows the last data it has. */
 (() => {
 const API = 'https://api.github.com/repos/H2ONLB/whysteps/contents/snapshot.json?ref=cc-data';
+/* The packed copy (29 Nov 2026): the data passed 1 MB and a phone on mobile data got it cut off ("could not be read").
+   The update now also saves snapshot.json.gz (about 200 KB); browsers that can unpack it read that one, others the
+   plain file. A download that is cut off is tried once more before the page says Offline. */
+const API_GZ = API.replace('snapshot.json?', 'snapshot.json.gz?');
+let PACKED = typeof DecompressionStream === 'function';
+async function download(h) {
+  const packed = PACKED, r = await fetch(packed ? API_GZ : API, { headers: h, cache: 'no-store' });
+  if (packed && r.status === 404) { PACKED = false; const h2 = { ...h }; delete h2['If-None-Match']; return download(h2); } // not made yet: plain file
+  return { r, packed };
+}
+async function readBody(r, packed) {
+  if (!packed) return JSON.parse(await r.text());
+  return JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text());
+}
+const pause = ms => new Promise(res => setTimeout(res, ms));
 const EVERY = 60 * 1000;
 const K = { key: 'wscc-live-key', cache: 'wscc-live-cache', feed: 'wscc-live-feed' };
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -69,16 +84,21 @@ async function check(first) {
   const key = get(K.key); if (!key) { keyForm(); return 'key'; }
   const h = { Accept: 'application/vnd.github.raw+json', Authorization: 'Bearer ' + key, 'X-GitHub-Api-Version': '2022-11-28' };
   if (L.etag && L.data) h['If-None-Match'] = L.etag;
-  let r;
-  try { r = await fetch(API, { headers: h, cache: 'no-store' }); }
-  catch (e) { return fail('GitHub could not be reached (no internet connection?).'); }
+  let r, packed, next, tries = 0;
+  for (;;) { // a download cut off half way is tried once more before the page says Offline
+    tries++;
+    try { ({ r, packed } = await download(h)); }
+    catch (e) { if (tries < 2) { await pause(3000); continue; } return fail('GitHub could not be reached (no internet connection?).'); }
+    if (!r.ok) break;
+    try { next = await readBody(r, packed); break; }
+    catch (e) { if (tries < 2) { await pause(3000); continue; } return fail('The download from GitHub was cut off twice (weak connection?). It tries again within a minute.'); }
+  }
   L.checked = new Date().toISOString();
   if (r.status === 304) { const was = L.ok; L.ok = true; L.why = ''; paint(); if (!was) feedDraw(false); return 'same'; }
   if (r.status === 401) return fail('GitHub did not accept your key (it may have expired).', 'key');
   if (r.status === 403 || r.status === 429) return fail(r.headers.get('x-ratelimit-remaining') === '0' ? 'GitHub asked us to wait a few minutes (too many checks).' : 'GitHub refused the key: it may not have Contents read access to H2ONLB/whysteps.', 'key');
   if (r.status === 404) return fail('GitHub found no live data yet, or the key cannot see H2ONLB/whysteps (it needs Contents: Read-only on that repository).', 'key');
   if (!r.ok) return fail(`GitHub answered with an error (${r.status}).`);
-  let next; try { next = await r.json(); } catch (e) { return fail('The data from GitHub could not be read.'); }
   L.etag = r.headers.get('ETag'); L.ok = true; L.why = '';
   set(K.cache, JSON.stringify({ etag: L.etag, data: next }));
   receive(next); feedDraw(false);
