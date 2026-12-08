@@ -35,7 +35,8 @@ const $ = q => document.querySelector(q);
 const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const set = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 const del = k => { try { localStorage.removeItem(k); } catch (e) { } };
-const hm = d => d ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ }).format(new Date(d)) : '—';
+const hm = d => d && Number.isFinite(Date.parse(d)) ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ }).format(new Date(d)) : '—';
+const snapshotTime = d => d && Number.isFinite(Date.parse(d)) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ }).format(new Date(d)) : 'unknown';
 
 const L = { data: null, etag: null, checked: null, ok: false, why: '', pending: null, timer: null, booted: false, busyT: null };
 
@@ -43,8 +44,8 @@ const L = { data: null, etag: null, checked: null, ok: false, why: '', pending: 
 function paint() {
   const el = $('#liveStamp') || $('#stamp'); if (!el) return;
   const last = L.data && L.data.generated && L.data.generated.at;
-  if (L.ok) el.innerHTML = `<span class="live-dot" aria-hidden="true"></span><strong>Live</strong> · <span class="ls-long">last change </span>${hm(last)}<span class="ls-long"> · checked ${hm(L.checked)}</span>${L.pending ? ' · <em>new data waiting until you close this panel</em>' : ''}`;
-  else el.innerHTML = `<span class="live-dot off" aria-hidden="true"></span><strong>Offline:</strong> showing data from ${last ? hm(last) + (new Date(last).toDateString() !== new Date().toDateString() ? ' on ' + new Date(last).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: TZ }) : '') : 'nowhere yet'}. ${esc(L.why)} <button type="button" class="live-link" data-live="retry">Try again</button>${/key/i.test(L.why) ? ' <button type="button" class="live-link" data-live="change">Change key</button>' : ''}`;
+  if (L.ok) el.innerHTML = `<span class="live-dot" aria-hidden="true"></span><strong>Connected</strong> · snapshot ${snapshotTime(last)} Beirut<span class="ls-long"> · connection checked ${hm(L.checked)}</span>${L.pending ? ' · <em>new data waiting until you close this panel</em>' : ''}`;
+  else el.innerHTML = `<span class="live-dot off" aria-hidden="true"></span><strong>Offline:</strong> showing data from ${snapshotTime(last)}. ${esc(L.why)} <button type="button" class="live-link" data-live="retry">Try again</button>${/key/i.test(L.why) ? ' <button type="button" class="live-link" data-live="change">Change key</button>' : ''}`;
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -80,7 +81,13 @@ function keyForm(msg) {
 }
 
 /* ------------------------------------------------------------ reading GitHub */
-async function check(first) {
+// Manual refresh, the timer and a returning tab must not race or apply older data.
+let inFlight = null;
+function check(first) {
+  if (!inFlight) inFlight = checkOnce(first).finally(() => { inFlight = null; });
+  return inFlight;
+}
+async function checkOnce(first) {
   const key = get(K.key); if (!key) { keyForm(); return 'key'; }
   const h = { Accept: 'application/vnd.github.raw+json', Authorization: 'Bearer ' + key, 'X-GitHub-Api-Version': '2022-11-28' };
   if (L.etag && L.data) h['If-None-Match'] = L.etag;
@@ -149,22 +156,32 @@ function changes(a, b) {
 }
 
 /* ------------------------------------------------------------ the "Just now" feed */
-function feedList() { try { return JSON.parse(get(K.feed)) || []; } catch (e) { return []; } }
+function feedList() { try { const items = JSON.parse(get(K.feed)); return Array.isArray(items) ? items : []; } catch (e) { return []; } }
+// The previous count was based on the list length, which stops growing at 20.
+const unreadKey = 'wscc-live-feed-unread';
+function unreadCount(items) {
+  const saved = get(unreadKey);
+  const n = saved === null ? items.length - (Number(get('wscc-live-feed-seen')) || 0) : Number(saved);
+  return Math.min(items.length, Math.max(0, Number.isFinite(n) ? Math.floor(n) : 0));
+}
 function feedAdd(ev) {
   if (!ev.length) return;
-  const at = new Date().toISOString(), L2 = [...ev.map(e => ({ at, text: e.text, url: e.url })), ...feedList()].slice(0, 20);
-  set(K.feed, JSON.stringify(L2)); feedDraw(true);
+  const at = new Date().toISOString(), old = feedList();
+  const L2 = [...ev.map(e => ({ at, text: e.text, url: e.url })), ...old].slice(0, 20);
+  const unread = get('wscc-live-feed-open') === '1' ? 0 : Math.min(L2.length, unreadCount(old) + ev.length);
+  if (set(K.feed, JSON.stringify(L2))) set(unreadKey, String(unread));
+  feedDraw(true);
 }
 function feedDraw(fresh) {
   if (!L.booted) return;
   let box = $('#liveFeed');
   if (!box) { box = document.createElement('aside'); box.id = 'liveFeed'; box.className = 'live-feed'; box.setAttribute('aria-label', 'Just now'); document.body.append(box); }
   const items = feedList(), saved = get('wscc-live-feed-open'), open = saved === '1'; // starts folded (Hiba, 26 Nov 2026: the open list covered the office); a tap opens it
-  const unseen = Math.max(0, items.length - (+get('wscc-live-feed-seen') || 0));
-  if (open) set('wscc-live-feed-seen', String(items.length));
+  const unseen = unreadCount(items);
+  if (open) set(unreadKey, '0');
   box.classList.toggle('closed', !open);
   box.innerHTML = `<button type="button" class="live-feed-h" data-live="feed" aria-expanded="${open}"><span class="live-dot${L.ok ? '' : ' off'}" aria-hidden="true"></span>${L.ok || !L.checked ? 'Just now' : `Offline · data from ${hm(L.data && L.data.generated && L.data.generated.at)}`}${open ? (items.length ? ` <span class="live-n">${items.length}</span>` : '') : (unseen ? ` <span class="live-n new">${unseen} new</span>` : '')}</button>
-    <div class="live-feed-b" ${open ? '' : 'hidden'}><ol aria-live="polite">${items.length ? items.map((x, i) => `<li${fresh && i === 0 ? ' class="new"' : ''}><time>${hm(x.at)}</time> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text.length > 140 ? x.text.slice(0, 138) + '…' : x.text)}</a></li>`).join('') : '<li class="muted">Nothing new since you opened the page. Changes from GitHub appear here within about two minutes.</li>'}</ol>
+    <div class="live-feed-b" ${open ? '' : 'hidden'}><ol aria-live="polite">${items.length ? items.map((x, i) => `<li${fresh && i === 0 ? ' class="new"' : ''}><time>${hm(x.at)}</time> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text.length > 140 ? x.text.slice(0, 138) + '…' : x.text)}</a></li>`).join('') : '<li class="muted">No recent changes recorded. New activity appears here after GitHub rebuilds the snapshot and this page checks it.</li>'}</ol>
     <p class="live-feed-f"><button type="button" class="live-link" data-live="check">Check now</button> · <button type="button" class="live-link" data-live="forget">Forget key</button></p></div>`;
 }
 
@@ -193,13 +210,18 @@ async function boot() {
 }
 function schedule() { clearTimeout(L.timer); if (document.hidden) return; L.timer = setTimeout(async () => { await check(); schedule(); }, EVERY); }
 
+function forgetConnection() {
+  // Keep unrelated preferences and unsent drafts, but remove private live data.
+  for (const k of [K.key, K.cache, K.feed, unreadKey, 'wscc-live-feed-seen']) del(k);
+  location.reload();
+}
 window.WSLive = { paint, check };
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-live]'); if (!t) return;
   const a = t.dataset.live;
   if (a === 'retry' || a === 'check') { t.disabled = true; await check(); t.disabled = false; schedule(); }
-  if (a === 'change') { del(K.key); location.reload(); }
-  if (a === 'forget') { if (confirm('Forget the GitHub key in this browser? You will need to paste it again to see live data.')) { del(K.key); del(K.cache); location.reload(); } }
+  if (a === 'change') forgetConnection();
+  if (a === 'forget') { if (confirm('Forget the GitHub key in this browser? You will need to paste it again to see live data.')) { forgetConnection(); } }
   if (a === 'feed') { set('wscc-live-feed-open', $('#liveFeed').classList.contains('closed') ? '1' : '0'); feedDraw(false); $('#liveFeed .live-feed-h')?.focus(); }
 });
 document.addEventListener('visibilitychange', async () => {
