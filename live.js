@@ -321,7 +321,7 @@ function check(first) {
       if(box&&!L.ok)box.hidden=true;
       try { outcome=await checkOnce(first); }
       finally { L.checking=false;if(L.booted)paint(); }
-      if(L.ok&&!repeat&&!stopped)await recentWork();
+      if(L.ok&&!repeat&&!stopped){document.dispatchEvent(new Event("boardchecked"));await recentWork();}
     } while(repeat&&!document.hidden&&!stopped);
     return outcome;
   })().finally(()=>{inFlight=null});
@@ -504,7 +504,7 @@ async function boot() {
   if (L.booted) return; L.booted = true;
   window.WS_SNAPSHOT = JSON.parse(JSON.stringify(L.data)); // app.js gets its own copy, so L.data stays as it was
   for (const f of ['send.js', 'characters.js', 'campus.js', 'app.js']) await load(f);
-  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();teamRoom();applyWhenFree();
+  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();teamRoom();window.startStudio(()=>get(K.key));delete window.startStudio;applyWhenFree();
   load('hq3d.js', true); load('campus3d.js', true);
   paint(); feedDraw(false);
 }

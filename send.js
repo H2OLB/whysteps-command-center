@@ -57,6 +57,7 @@ window.makeSender = readKey => function(o) {
      if(match){const n=thread||match.number;localStorage.setItem(receipt,String(n));return success(n)}
      return report('Previous delivery is uncertain. Check the thread before sending again. No duplicate sent.');
     }
+    if(o.verify&&!await o.verify().catch(()=>false))return report('Proposal changed or could not be verified. Nothing sent. Cancel and refresh the Studio.');
     localStorage.setItem(receipt,'pending');
     status.textContent='Sending…';
     const body=o.body+'\n\n'+marker;

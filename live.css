@@ -88,3 +88,11 @@ body:has(#sheet:not([hidden])) .live-feed { display: none; }
 #teamUpdates strong{display:block;margin-top:16px}
 #recentWork {overflow-wrap:anywhere} #recentWork p {border-top:1px solid #8884;padding-top:.6rem}
 #workPreview{background:#e6f4f0;color:#194642;border-radius:14px;padding:12px 16px;overflow-wrap:anywhere;font-size:.94rem} #recentWork.band{padding:10px 15px;margin:4px 0 10px}
+#studio{border:1px solid #b4d7cf;background:#fff;color:#193e45;border-radius:18px;padding:15px;margin:12px 0;overflow-wrap:anywhere}
+#studio summary{font-weight:700;cursor:pointer;padding:6px 0}
+#studioBadge{display:block;color:#246b61;font-size:.9rem;margin-top:5px}
+#studio details{border-top:1px solid #d4e4e1;padding:10px 0}
+#studio :is(input,select,textarea,button){font:inherit;max-width:100%;padding:10px;border:1px solid #abcac4;border-radius:10px;margin:5px 0;min-height:44px;box-sizing:border-box}
+#studio :is(input,textarea){width:100%}
+#studio .paper{white-space:pre-wrap;max-height:44vh;overflow:auto;background:#eff6f4;padding:12px;border-radius:12px}
+#studio .ask{background:#fff3da;padding:10px;border-radius:10px}

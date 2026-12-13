@@ -34,6 +34,14 @@
 
 <main id="main" tabindex="-1">
   <p id="storageAlert" hidden role="alert">Storage failed. Recent changes may be lost if you close the app.</p>
+  <details hidden id="studio"><summary>Curriculum &amp; Innovation Studio <span id="studioBadge">Checking…</span></summary>
+  <p>Ideas → Concept approval → Private prototype → Validation → Final approval</p>
+  <details id="rules"><summary>Team rules and proposal template</summary><div></div></details>
+  <p>Integrated Learning &amp; Simulation Lab · Claude Hiba reviews maths across all subjects, including Explore. Manus reviews visuals before founder sign-off.</p>
+  <select aria-label="Studio view" id="studioView"></select> <button class="ghost" id="studioReload">Refresh</button>
+  <p role="status" id="studioStatus"></p><div id="studioList"></div>
+  <details id="idea"><summary>Propose an idea</summary><input placeholder="Idea title" aria-label="Idea title" maxlength="180"><textarea aria-label="Proposal" rows="12"></textarea><button class="primary">Review proposal</button></details>
+  <p>Decisions post to the private thread. The owner updates the stage. No merge, launch or paid session starts here.</p></details>
   <details class="band phonejobs" id="recentWork" hidden><summary></summary><div></div></details>
   <details class="band phonejobs" id="manage" hidden>
    <summary>Repository controls &amp; security</summary>
@@ -62,6 +70,7 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 
+<script src="studio.js"></script>
 <script src="live.js"></script>
 </body>
 </html>
