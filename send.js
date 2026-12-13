@@ -32,6 +32,7 @@ window.makeSender = readKey => function(o) {
    dialog.querySelector('details').open=setup;
   };
   const success=n=>{
+   o.onConfirmed?.(n);
    busy=false;done=true;send.hidden=true;cancel.disabled=false;cancel.textContent='Done';
    status.textContent='Sent · GitHub confirmed #'+n+'. The board will update after the next sync.';
    dialog.querySelector('details').hidden=true;cancel.focus();
@@ -45,7 +46,7 @@ window.makeSender = readKey => function(o) {
     if(!navigator.onLine)return report('Offline. Nothing sent. Reconnect to send.');
     const headers={Authorization:'Bearer '+key,Accept:'application/vnd.github+json','Content-Type':'application/json'};
     const opts={headers,cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',credentials:'omit'};
-    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([thread,o.title,o.body])));
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(o.requestVersion?[thread,o.title,o.body,o.requestVersion]:[thread,o.title,o.body])));
     const id=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
     const receipt='wscc-delivery-'+id,marker='<!-- wscc:'+id+' -->';
     const prior=localStorage.getItem(receipt);
@@ -60,7 +61,7 @@ window.makeSender = readKey => function(o) {
     if(o.verify&&!await o.verify().catch(()=>false))return report('Proposal changed or could not be verified. Nothing sent. Cancel and refresh the Studio.');
     localStorage.setItem(receipt,'pending');
     status.textContent='Sending…';
-    const body=o.body+'\n\n'+marker;
+    const body=o.body+'\n\n'+marker+(o.requestVersion?'\n<!-- request:'+o.requestVersion+' -->':'');
     const payload=thread?{body}:{title:o.title,body,labels:o.labels.split(',').filter(Boolean)};
     const res=await fetch(url,{...opts,method:'POST',signal:AbortSignal.timeout(25000),body:JSON.stringify(payload)});
     if([401,403,404,422,429].includes(res.status)){

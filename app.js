@@ -1555,7 +1555,7 @@ function officePanel(mode,owner){
   html=button('desk','My desk')+button('team','AI lab')+button('meeting','Meeting room')+button('design','Design Studio')+studio('Curriculum','Curriculum')+studio('Explore','Explore')+studio('Simulation Lab','Integrated Learning & Simulation Lab')+button('lab','Testing lab')+button('launch','Launch readiness')+button('finance','Finance')+button('changes','Recent changes');
  }else if(mode==='desk'){
   title='My decision desk';
-  html=`<h3>Jobs needing your review</h3>${rows(open.filter(attention))}<h3>Formal decisions · ${pendingCount()}</h3>${pendingList().filter(p=>stateOf(p.id).k!=='git').map(p=>`<button class="jobline" data-explain="${esc(p.id)}">${esc(p.title)}</button>`).join('')}<a class="ghost" href="#decisions">Review decisions</a>${studio('My desk',$('#studioBadge')?.textContent||'Studio decisions')}<h3>Urgent problems · ${openP0.length}</h3>${openP0.map(d=>'<p>'+esc(plainDefect(d))+'</p>').join('')}${button('hold','Existing holds')}${button('done','Completed work')}${button('changes','Recent changes')}`;
+  html=`<h3>Jobs needing your review</h3>${rows(open.filter(attention))}<details><summary>Answered · team follow-up (${open.filter(j=>cxBucket(j)==='answered').length})</summary>${rows(open.filter(j=>cxBucket(j)==='answered'))}</details><h3>Formal decisions · ${pendingCount()}</h3>${pendingList().filter(p=>stateOf(p.id).k!=='git').map(p=>`<button class="jobline" data-explain="${esc(p.id)}">${esc(p.title)}</button>`).join('')}<a class="ghost" href="#decisions">Review decisions</a>${studio('My desk',$('#studioBadge')?.textContent||'Studio decisions')}<h3>Urgent problems · ${openP0.length}</h3>${openP0.map(d=>'<p>'+esc(plainDefect(d))+'</p>').join('')}${button('hold','Existing holds')}${button('done','Completed work')}${button('changes','Recent changes')}`;
  }else if(mode==='team'){
   title='AI lab · '+open.length+' open jobs';
   html='<p>Choose an owner to inspect work. Counts reflect the job register. Live sessions are unverified.</p>'+[...new Set(jobs.map(j=>j.owner))].map(o=>{
@@ -2039,6 +2039,15 @@ const { attention, cxBucket, cxLabels, jobGuide, renderWork, renderCampus, cxOff
 
 /* ------------------------------------------------------------ routing and events */
 const RENDER = { work: renderWork, campus: renderCampus, now: renderNow, messages: renderMessages, hq: renderHQ, dashboard: renderDashboard, activity: renderActivity, issues: renderIssues, decisions: renderDecisions, evidence: renderEvidence, more: renderMore };
+document.addEventListener('deskChanged',()=>{
+ if(st.view==='now')renderNow();
+ if(st.view==='work'){
+  const filters=['pq','po','ps'].map(id=>document.getElementById(id)?.value||'');
+  renderWork();
+  ['pq','po','ps'].forEach((id,i)=>{if(document.getElementById(id))document.getElementById(id).value=filters[i]});
+  $('#pq')?.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+});
 function route() {
   const h = location.hash.slice(1);
   const rm = /^role-(\d{1,3})$/.exec(h);

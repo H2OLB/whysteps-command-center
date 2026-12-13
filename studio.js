@@ -80,12 +80,14 @@ window.startStudio=key=>{
   if(loading)return;
   loading=true;
   try{
-   const next=[];
+   const next=[],replies=[];
    for(let page=1;;page++){
     const a=await read('?state=open&per_page=100&page='+page);
+    replies.push(...a.filter(x=>x.title?.startsWith("[Job reply] ")));
     next.push(...a.filter(x=>!x.pull_request&&/^\[Studio\]/i.test(x.title)));
     if(a.length<100)break;
    }
+   document.dispatchEvent(new CustomEvent("jobReplies",{detail:replies}));
    const stamp=JSON.stringify(next.map(x=>[x.number,x.updated_at]));
    badge.textContent=next.filter(needs).length+' need you · '+next.length+' open proposals';
    if(!force&&stamp!==last&&(dirty()||list.querySelector('details[open]'))){status.textContent='Changes available. Finish your reply and refresh.';return}

@@ -102,7 +102,32 @@ function cxSlots(who,n){
  }
  return out;
 }
+let jobReplies=new Map();
+const requestVersion=j=>encodeURIComponent(JSON.stringify([j.owner,j.title,j.now,j.reason]));
+function confirmedReply(j){
+ const r=jobReplies.get(j.id);
+ return r&&r.title==='[Job reply] '+j.title&&r.owner===j.owner&&(!r.version||r.version===requestVersion(j))?r:null;
+}
+document.addEventListener('jobReplies',({detail})=>{
+ const next=new Map();
+ for(const x of detail){
+  if(x.pull_request||x.user?.login!=='H2ONLB'||!x.body?.startsWith('<!-- whysteps-command-center/1 -->')||!x.body.includes('<!-- wscc:'))continue;
+  const id=x.body.match(/^\*\*Job:\*\* (.+)$/m)?.[1]?.trim();
+  if(!id||next.has(id))continue;
+  const owner=x.body.match(/^\*\*To:\*\* (.+)$/m)?.[1]?.trim();
+  const version=x.body.match(/<!-- request:(\S+) -->/)?.[1];
+  const reply=x.body.split(/\r?\n\r?\n/).slice(1).join('\n\n').split('\n\nPlease update the job record.')[0].trim();
+  if(reply)next.set(id,{n:x.number,owner,title:x.title,version,reply});
+ }
+ if(JSON.stringify([...next])===JSON.stringify([...jobReplies]))return;
+ jobReplies=next;
+ document.dispatchEvent(new Event('deskChanged'));
+});
+function replyText(answer){
+ return answer.reply||answer.comments.find(c=>/Hiba (?:has )?(?:already )?answered/i.test(c.text)).text;
+}
 function cxAnswer(j){
+ if(confirmedReply(j))return confirmedReply(j);
  if(!j.reason&&!j.now)return;
  const ids=(j.links||[]).map(u=>u.match(/\/issues\/(\d+)/)?.[1]).filter(Boolean);
  const refs=[...(j.reason||'').matchAll(/#(\d+)/g)].map(m=>m[1]);
@@ -221,7 +246,7 @@ function cxJobCard(j, opts) {
     ${j.status !== 'done' ? `<p class="cx-at">Next stop: ${esc(cxNext(j))}</p>` : ''}
     ${j.now ? `<p class="cx-now small">${esc(j.now)}</p>` : ''}
     ${cxPlanLine(j)}
-    ${cxBucket(j)==='answered'?'<p>Recorded reply · '+esc(cxAnswer(j).comments.find(c=>/Hiba (?:has )?(?:already )?answered/i.test(c.text)).text)+'</p>':''}
+    ${cxBucket(j)==='answered'?'<p>Recorded reply · '+esc(replyText(cxAnswer(j)))+'</p>':''}
     ${cxStartBtn(j)}
     ${cxDots(j)}
     ${cxStoryHTML(j)}
@@ -275,7 +300,7 @@ function phoneRows(jobs,filter){
   return '<p aria-live="polite">'+jobs.length+' matching jobs</p>'+jobs.map(j=>{
    const answer=cxBucket(j)==='answered'?cxAnswer(j):null;
    const guide=attention(j)?jobGuide(j):null;
-   const note=answer?'#'+answer.n+' · '+answer.comments.find(c=>/Hiba (?:has )?(?:already )?answered/i.test(c.text)).text:j.reason||j.now||j.details||'Open for details';
+   const note=answer?'#'+answer.n+' · '+replyText(answer):j.reason||j.now||j.details||'Open for details';
    return '<button class="jobline" data-cxjob="'+esc(j.id)+'"><strong>'+esc(guide?.title||j.title)+'</strong><small>'+esc(j.owner)+' · '+esc(cxLabels[cxBucket(j)])+'</small>'+esc(guide?.why||note.slice(0,320))+'</button>';
   }).join('');
  }
@@ -374,7 +399,12 @@ function guidedSheet(j){
   if(!message||message===g.choices[2][2].trim()){
    receipt.textContent=message?'Please say what you want changed.':'Choose an option or write a reply.';input.focus();return;
   }
-  if(await window.reviewPost({title:'[Job reply] '+j.title,body:'<!-- whysteps-command-center/1 -->\n**To:** '+j.owner+'\n**Job:** '+j.id+'\n\n'+message+'\n\nPlease update the job record. No automatic approval, launch or spending.',labels:''})){
+  if(confirmedReply(j)){receipt.textContent='Your answer is already with the team.';return}
+  const version=requestVersion(j);
+  if(await window.reviewPost({onConfirmed:n=>{
+    jobReplies.set(j.id,{n,title:'[Job reply] '+j.title,owner:j.owner,reply:message,version});
+    document.dispatchEvent(new Event('deskChanged'));
+  },title:'[Job reply] '+j.title,body:'<!-- whysteps-command-center/1 -->\n**To:** '+j.owner+'\n**Job:** '+j.id+'\n\n'+message+'\n\nPlease update the job record. No automatic approval, launch or spending.',requestVersion:version,labels:''})){
     review.disabled=input.disabled=true;options.forEach(o=>o.disabled=true);
     receipt.textContent='Sent to the private team inbox. The owner still needs to update this job.';
   }
