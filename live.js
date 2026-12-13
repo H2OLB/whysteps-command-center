@@ -177,6 +177,60 @@ function websiteReview(){
  panel.innerHTML='<form method="dialog"><button class="ghost">Close</button></form><h2>Website review</h2><p role="status"></p><p>Every reviewer should check the same merged version. A private shared website address has not been verified.</p><button class="primary" disabled>Copy team instructions</button><textarea readonly hidden aria-label="Team instructions"></textarea><p><a target="_blank" rel="noopener noreferrer" hidden>Older Claude preview · version unverified</a></p>';
  document.body.append(panel);
  const status=panel.querySelector('[role=status]'),copy=panel.querySelector('.primary'),note=panel.querySelector('textarea'),old=panel.querySelector('a');
+ const audit=document.createElement('button'),summary=document.createElement('p'),records=document.createElement('details');
+ audit.className='ghost';audit.textContent='Check open branches';audit.disabled=true;
+ summary.setAttribute('role','status');records.hidden=true;
+ panel.append(audit,summary,records);
+ let baseline='',running=false;
+ const getJSON=async path=>{
+  const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/'+path,{headers:{Authorization:'Bearer '+get(K.key)},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(18000)});
+  if(!r.ok)throw Error();
+  return r.json();
+ };
+ const pulls=async()=>{
+  const all=[];
+  for(let page=1;;page++){
+   const a=await getJSON('pulls?state=open&per_page=100&page='+page);
+   if(!Array.isArray(a))throw Error();
+   all.push(...a);
+   if(a.length<100)return all;
+  }
+ };
+ audit.onclick=async()=>{
+  if(running||!baseline)return;
+  const sha=baseline;
+  running=audit.disabled=true;records.hidden=true;
+  summary.textContent='Comparing branches with main…';
+  try{
+   const list=await pulls(),results=[];
+   for(const p of list){
+    if(!panel.open||sha!==baseline)throw Error();
+    let label='Unverified';
+    if(p.base.ref!=='main')label='Depends on another branch';
+    else if(/^[a-f0-9]{40}$/.test(p.head.sha)){
+     try{
+      const c=await getJSON('compare/'+sha+'...'+p.head.sha+'?per_page=1');
+      if(c.base_commit?.sha===sha&&Number.isInteger(c.behind_by))label=c.behind_by===0?'Includes main':'Behind by '+c.behind_by+' commits';
+     }catch{}
+    }
+    results.push({label,p});
+    summary.textContent='Checked '+results.length+' of '+list.length;
+   }
+   const fingerprint=a=>JSON.stringify(a.map(p=>[p.number,p.head.sha,p.base.ref]).sort());
+   if(fingerprint(list)!==fingerprint(await pulls())||(await getJSON('commits/main')).sha!==sha||baseline!==sha)throw Error();
+   const n=results.filter(x=>x.label==='Includes main').length;
+   summary.textContent=n+' of '+list.length+' include main and target it directly. '+(list.length-n)+' need review. Branch checks cannot verify private AI workspaces or block merges.';
+   const title=document.createElement('summary');title.textContent='Results · '+sha.slice(0,10)+' · '+hm(new Date())+' Beirut';
+   records.replaceChildren(title);
+   for(const {label,p} of results){
+    const row=document.createElement('p');
+    row.textContent='#'+p.number+' · '+label+' · '+p.title+' · '+p.head.sha.slice(0,10);
+    records.append(row);
+   }
+   records.hidden=false;
+  }catch{summary.textContent='Results unverified. Check access or retry after changes settle.'}
+  finally{running=false;audit.disabled=!baseline}
+ };
  let seq=0;
  async function refresh(){
   if(!panel.open)return;
@@ -188,10 +242,12 @@ function websiteReview(){
    const data=await r.json();
    if(n!==seq)return;
    if(!/^[a-f0-9]{40}$/.test(data.sha))throw Error();
+   if(baseline!==data.sha){records.hidden=true;summary.textContent=''}
+   baseline=data.sha;audit.disabled=running;
    status.textContent='Latest main · '+data.sha.slice(0,10)+' · checked '+hm(new Date())+' Beirut';
    note.value='Review H2ONLB/whysteps main at '+data.sha+'. Use the private web/ app with the app/ lesson player. In a trusted private clone follow the shared review instructions in PR #452. Use demo data only. Compare Home and School at 390, 820 and 1440 px. Report commit, route, language, viewport and evidence. Recheck main before handing off. If it changed, repeat affected checks. Report access problems. Do not substitute an older preview, launch, register users, or start paid work without approval.';
    copy.disabled=false;
-  }catch{if(n===seq)status.textContent='Could not verify main. Check your connection and try again.'}
+  }catch{if(n===seq){baseline='';audit.disabled=records.hidden=true;summary.textContent=''}if(n===seq)status.textContent='Could not verify main. Check your connection and try again.'}
  }
  button.addEventListener('click',e=>{
   if(window.WS_SITE)return;
