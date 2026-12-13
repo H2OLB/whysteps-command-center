@@ -71,3 +71,9 @@ body:has(#sheet:not([hidden])) .live-feed { display: none; }
 #reviewPost .row{margin-top:12px;display:flex;gap:10px}
 #reviewPost button{flex:1;min-height:46px}
 #reviewPost button[hidden]{display:none}
+#manage[hidden],#storageAlert[hidden]{display:none!important}
+#manage{margin:12px auto;padding:8px 14px;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+#manage summary{padding:7px;cursor:pointer}
+#manage .card{margin:8px 0}
+#manage textarea{width:100%;display:block;font:inherit;font-size:16px;margin:10px 0;padding:10px}
+#storageAlert{padding:14px;color:#702e06;background:#ffedd6}

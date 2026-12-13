@@ -1588,8 +1588,8 @@ function renderIssues() {
 /* ------------------------------------------------------------ GitHub links, drafts */
 const GH = 'https://github.com/' + S.repo;
 const THREADS = (S.issues && S.issues.threads) || [];
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('wscc-' + k)) ?? d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('wscc-' + k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
+const store = { get(k, d) { try { return JSON.parse(window.deskPreferences.read(k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { window.deskPreferences.write(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
 const SECRET = /(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-ant-|sk-[A-Za-z0-9]{20,}|password\s*[:=]|AKIA[0-9A-Z]{16})/i;
 function body(m) {
   const to = m.to === 'All three' ? 'Claude Hiba, Claude Onsi, ChatGPT' : m.to;
@@ -2162,7 +2162,7 @@ document.addEventListener('change', e => { if (e.target.dataset && e.target.data
 const setHH = () => document.documentElement.style.setProperty('--hh', $('.top').offsetHeight + 'px');
 setHH(); addEventListener('resize', setHH);
 setInterval(() => { const el = document.getElementById('breakMins'), b = onBreak(); if (el && b) el.textContent = breakMinutes(b); }, 30000);
-try { st.office = JSON.parse(localStorage.getItem('wscc-office-view')) ?? true; st.me = JSON.parse(localStorage.getItem('wscc-me-at')) || 'desk'; st.room = JSON.parse(localStorage.getItem('wscc-room')) || 'office'; } catch (e) { st.office = true; }
+try { st.office = JSON.parse(window.deskPreferences.read('office-view')) ?? true; st.me = JSON.parse(window.deskPreferences.read('me-at')) || 'desk'; st.room = JSON.parse(window.deskPreferences.read('room')) || 'office'; } catch (e) { st.office = true; }
 if (st.room === 'meeting') liveInit();
 /* Live Command Center (GitHub Pages, live.js): new data from GitHub replaces the old without reloading the page.
    The same object S is kept (campus.js holds it), so its contents are swapped and everything read from it is

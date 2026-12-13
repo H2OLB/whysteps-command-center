@@ -33,6 +33,14 @@
 <nav class="tabs" id="tabs" aria-label="Command Center sections"></nav>
 
 <main id="main" tabindex="-1">
+  <p id="storageAlert" hidden role="alert">Storage failed. Recent changes may be lost if you close the app.</p>
+  <details class="band phonejobs" id="manage" hidden>
+   <summary>Repository controls &amp; security</summary>
+   <p>Encrypted device storage · Only use on a trusted device. Disconnect clears local drafts and records.</p>
+   <button class="ghost" data-live="forget">Disconnect this device</button>
+   <p>Tap to check access and load recent records. Pull request comments are feedback only.</p>
+   <div class="pick"></div><div role="status"></div>
+  </details>
   <section id="view" aria-live="polite"></section>
 </main>
 

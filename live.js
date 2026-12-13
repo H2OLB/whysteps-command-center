@@ -13,7 +13,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{upda
    4. Compares old and new data and shows each change in the "Just now" feed, with a link to GitHub, and plays a short
       light effect on the 3D campus (none when the person has asked for reduced motion).
    5. If GitHub can't be reached or the key fails, it says so plainly and shows the last data it has. */
-(() => {
+(async () => {
 const API = 'https://api.github.com/repos/H2ONLB/whysteps/contents/snapshot.json?ref=cc-data';
 /* The packed copy (29 Nov 2026): the data passed 1 MB and a phone on mobile data got it cut off ("could not be read").
    The update now also saves snapshot.json.gz (about 200 KB); browsers that can unpack it read that one, others the
@@ -21,7 +21,7 @@ const API = 'https://api.github.com/repos/H2ONLB/whysteps/contents/snapshot.json
 const API_GZ = API.replace('snapshot.json?', 'snapshot.json.gz?');
 let PACKED = typeof DecompressionStream === 'function';
 async function download(h) {
-  const packed = PACKED, r = await fetch(packed ? API_GZ : API, { headers: h, cache: 'no-store' });
+  const packed = PACKED, r = await fetch(packed ? API_GZ : API, { headers: h, cache: 'no-store', redirect:'error', credentials:'omit' });
   if (packed && r.status === 404) { PACKED = false; const h2 = { ...h }; delete h2['If-None-Match']; return download(h2); } // not made yet: plain file
   return { r, packed };
 }
@@ -35,9 +35,118 @@ const K = { key: 'wscc-live-key', cache: 'wscc-live-cache', feed: 'wscc-live-fee
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
 const TZ = 'Asia/Beirut';
 const $ = q => document.querySelector(q);
-const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const set = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
-const del = k => { try { localStorage.removeItem(k); } catch (e) { } };
+if (window.self !== window.top) return;
+const memory=new Map();
+let db,deviceKey,stopped=false,queue=Promise.resolve();
+function transact(mode,work){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('items',mode);
+  const req=work(tx.objectStore('items'));
+  tx.oncomplete=()=>resolve(req?.result);
+  tx.onabort=()=>reject(tx.error);
+ });
+}
+const encode=s=>new TextEncoder().encode(s);
+async function seal(name,value){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encode(name)},deviceKey,encode(value));
+ return {name,iv,data};
+}
+async function openVault(){
+ db=await new Promise((resolve,reject)=>{
+  const req=indexedDB.open('whysteps-desk',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('items');
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ });
+ const candidate=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ await transact('readwrite',s=>{
+  const q=s.get('device');
+  q.onsuccess=()=>{deviceKey=q.result||candidate;if(!q.result)s.put(candidate,'device')};
+ });
+ const rows=await transact('readonly',s=>s.getAll());
+ for(const item of rows){
+  if(!item.data)continue;
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:item.iv,additionalData:encode(item.name)},deviceKey,item.data);
+  memory.set(item.name,new TextDecoder().decode(plain));
+ }
+ const old=Object.keys(localStorage).filter(n=>n.startsWith('wscc-')&&!n.startsWith('wscc-delivery-'));
+ const migration=[];
+ for(const n of old){
+  if(memory.has(n))continue;
+  const value=localStorage.getItem(n);
+  migration.push(await seal(n,value));memory.set(n,value);
+ }
+ if(migration.length)await transact('readwrite',s=>{for(const item of migration)s.put(item,item.name)});
+ for(const n of old)localStorage.removeItem(n);
+}
+function saveValue(k,v){
+ if(stopped)return Promise.reject(Error());
+ if(v===null)memory.delete(k);else memory.set(k,v);
+ const op=queue.then(async()=>{
+  const item=v===null?null:await seal(k,v);
+  if(!stopped)await transact('readwrite',s=>item?s.put(item,k):s.delete(k));
+ });
+ queue=op.catch(()=>{document.getElementById('storageAlert').hidden=false});
+ return op;
+}
+try{await openVault()}catch{
+ document.getElementById('view').textContent='Secure storage unavailable. Enable website storage and reopen the app. No connection was made.';
+ return;
+}
+const get=k=>memory.get(k)??null;
+const set=(k,v)=>{saveValue(k,v);return true};
+const del=k=>saveValue(k,null);
+window.deskPreferences={
+ read:k=>k!=='live-key'?get('wscc-'+k):null,
+ write:(k,v)=>{if(k!=='live-key')set('wscc-'+k,v)}
+};
+function controls(){
+ const host=document.getElementById('manage');
+ host.hidden=false;
+ const result=host.querySelector('[role=status]');
+ const resources={
+  pulls:['Pull requests','pulls?state=open&per_page=30',a=>a.map(x=>['#'+x.number+' '+x.title,x.draft?'Draft':'Open',x.number])],
+  runs:['Actions','actions/runs?per_page=12',a=>a.workflow_runs.map(x=>[x.name,x.conclusion||x.status])],
+  deployments:['Deployments','deployments?per_page=10',a=>a.map(x=>[x.environment,x.ref+' · '+x.created_at.slice(0,10)])],
+  statuses:['Commit statuses','commits/main/status',a=>a.statuses.map(x=>[x.context,x.state])],
+  environments:['Environments','environments',a=>a.environments.map(x=>[x.name,x.protection_rules?.length? 'Protection rules configured':'Environment'])]
+ };
+ let current=0;
+ for(const [label,path,format] of Object.values(resources)){
+  const button=document.createElement('button');
+  button.className='ghost';button.textContent=label;host.querySelector('.pick').append(button);
+  button.onclick=async()=>{
+   const id=++current;
+   result.textContent='Checking '+label+'…';
+   try{
+    const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/'+path,{headers:{Authorization:'Bearer '+get(K.key)},redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
+    if(id!==current)return;
+    if(!r.ok){result.textContent=label+' unavailable ('+r.status+'). Check repository access and '+label+' read permission.';return}
+    const rows=format(await r.json());
+    if(id!==current)return;
+    result.textContent=label+(rows.length?' · latest '+rows.length:' · no records returned');
+    for(const [name,state,n] of rows){
+     const card=document.createElement('div');card.className='card';
+     const title=document.createElement('strong');title.textContent=name;
+     const detail=document.createElement('p');detail.textContent=state;
+     card.append(title,detail);
+     if(n){
+      const note=document.createElement('textarea'),reply=document.createElement('button');
+      note.placeholder='Feedback on #'+n;note.setAttribute('aria-label',note.placeholder);
+      reply.className='primary';reply.textContent='Review comment';
+      reply.onclick=async()=>{
+       if(!note.value.trim())return note.focus();
+       if(await window.reviewPost({issue:n,body:note.value.trim(),title:'Pull request feedback',labels:''}))note.value='';
+      };
+      card.append(note,reply);
+     }
+     result.append(card);
+    }
+   }catch{if(id===current)result.textContent='Could not refresh '+label+'. Check your connection.'}
+  };
+ }
+}
 const hm = d => d && Number.isFinite(Date.parse(d)) ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ }).format(new Date(d)) : '—';
 const snapshotTime = d => d && Number.isFinite(Date.parse(d)) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ }).format(new Date(d)) : 'unknown';
 
@@ -60,7 +169,7 @@ function keyForm(msg) {
     <p class="eyebrow">WhySteps · Private workspace</p>
     <h1>Connect your Command Center</h1>
     <p class="install"><b>On iPhone, install first</b><br>In Safari, tap Share → Add to Home Screen. Enable Open as Web App if shown. Tap Add, then open WhySteps from your Home Screen.</p>
-    <p>Use a fine-grained GitHub key once on your own device. Allow Issues read and write to send replies. This app stores the key and saved records in this browser on this device until you disconnect or clear storage. Renew the key when it expires.</p>
+    <p>Use a fine-grained GitHub key once on your own device. Allow Issues read and write to send replies. This app encrypts the key and saved records in this browser on this device until you disconnect or clear storage. Renew the key when it expires.</p>
     ${msg ? `<p class="live-err" role="alert">${esc(msg)}</p>` : ''}
     <label for="liveKey">GitHub key</label>
     <input id="liveKey" type="password" spellcheck="false" autocapitalize="off" placeholder="github_pat_…" required>
@@ -75,9 +184,9 @@ function keyForm(msg) {
   $('#liveKeyForm').addEventListener('submit', async e => {
     e.preventDefault(); const k = $('#liveKey').value.trim(); if (!k) return;
     const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Checking the key…';
-    if(!set(K.key,k)){keyForm('Device storage is full. Clear some space and try again.');return}
+    try{await saveValue(K.key,k)}catch{memory.delete(K.key);keyForm('Device storage is full. Clear some space and try again.');return}
     const r = await check(true);
-    if (r === 'key') { del(K.key); keyForm(L.why + ' Check the key and paste it again.'); }
+    if (r === 'key') { await del(K.key); keyForm(L.why + ' Check the key and paste it again.'); }
     else if (!L.booted && L.data) boot();
     if (r !== 'key') schedule();
     if (!L.data && r!=='key') keyForm('The key was saved, but GitHub could not be reached: ' + L.why);
@@ -112,7 +221,7 @@ async function checkOnce(first) {
   if (r.status === 404) return fail('GitHub found no live data yet, or the key cannot see H2ONLB/whysteps (it needs Contents: Read-only on that repository).', 'key');
   if (!r.ok) return fail(`GitHub answered with an error (${r.status}).`);
   L.etag = r.headers.get('ETag'); L.ok = true; L.why = '';
-  set(K.cache, JSON.stringify({ etag: L.etag, data: next }));
+  await saveValue(K.cache, JSON.stringify({ etag: L.etag, data: next })).catch(()=>{});
   receive(next); feedDraw(false);
   return 'new';
 }
@@ -210,28 +319,33 @@ async function boot() {
   if (L.booted) return; L.booted = true;
   window.WS_SNAPSHOT = JSON.parse(JSON.stringify(L.data)); // app.js gets its own copy, so L.data stays as it was
   for (const f of ['send.js', 'characters.js', 'campus.js', 'app.js']) await load(f);
+  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();
   load('hq3d.js', true); load('campus3d.js', true);
   paint(); feedDraw(false);
 }
 function schedule() { clearTimeout(L.timer); if (document.hidden) return; L.timer = setTimeout(async () => { await check(); schedule(); }, EVERY); }
 
-function forgetConnection() {
-  // Keep unrelated preferences and unsent drafts, but remove private live data.
-  for (const k of [K.key, K.cache, K.feed, unreadKey, 'wscc-live-feed-seen']) del(k);
-  for(const name of Object.keys(localStorage))if(name.startsWith('wscc-delivery-'))del(name);
+async function forgetConnection() {
+  stopped=true;clearTimeout(L.timer);memory.clear();
+  await queue;
+  await transact('readwrite',s=>s.clear());
+  for(const name of Object.keys(localStorage))if(name.startsWith('wscc-'))localStorage.removeItem(name);
+  localStorage.setItem('desk-disconnect',String(Date.now()));
   location.reload();
 }
+addEventListener('storage',e=>{if(e.key==='desk-disconnect'){stopped=true;location.reload()}});
 window.WSLive = { paint, check };
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-live]'); if (!t) return;
   const a = t.dataset.live;
   if (a === 'retry' || a === 'check') { t.disabled = true; await check(); t.disabled = false; schedule(); }
-  if (a === 'change') forgetConnection();
-  if (a === 'forget') { if (confirm('Forget the GitHub key in this browser? You will need to paste it again to see live data.')) { forgetConnection(); } }
+  if (a === 'change'&&confirm('Remove the key, saved records and drafts from this device?')) forgetConnection();
+  if (a === 'forget') { if (confirm('Remove the key, saved records and drafts from this device?')) { forgetConnection(); } }
   if (a === 'feed') { set('wscc-live-feed-open', $('#liveFeed').classList.contains('closed') ? '1' : '0'); feedDraw(false); $('#liveFeed .live-feed-h')?.focus(); }
 });
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { clearTimeout(L.timer); return; }
+  if (!get(K.key))return;
   if (!L.checked || Date.now() - new Date(L.checked) > EVERY) await check();
   schedule();
 });

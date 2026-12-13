@@ -1,5 +1,8 @@
 // Keep the destination fixed. Only a deliberate tap in the review dialog can write.
-window.reviewPost = function(o) {
+window.makeSender = readKey => function(o) {
+ if(/github_pat_|gh[pousr]_[a-zA-Z0-9]{20,}|sk-ant-|password\s*[:=]/i.test(o.body+' '+o.title)||!readKey()||(o.body+' '+o.title).includes(readKey())){
+  alert('Check your connection and remove any keys or passwords. Nothing sent.');return Promise.resolve(false);
+ }
  if (window.top!==window.self || document.getElementById('reviewPost')) return Promise.resolve(false);
  const thread=Number(o.issue)||0;
  if(o.issue&&(!Number.isSafeInteger(thread)||thread<1))return Promise.resolve(false);
@@ -37,7 +40,7 @@ window.reviewPost = function(o) {
    if(!e.isTrusted||busy||done)return;
    busy=true;send.disabled=cancel.disabled=true;status.textContent='Checking delivery…';
    try{
-    const key=localStorage.getItem('wscc-live-key');
+    const key=readKey();
     if(!key)return report('Reconnect your GitHub key first.',true);
     if(!navigator.onLine)return report('Offline. Nothing sent. Reconnect to send.');
     const headers={Authorization:'Bearer '+key,Accept:'application/vnd.github+json','Content-Type':'application/json'};
