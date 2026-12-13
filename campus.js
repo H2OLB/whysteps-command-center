@@ -274,8 +274,9 @@ function phoneRows(jobs,filter){
  if(['me','hold','answered','visual','queue'].includes(filter)){
   return '<p aria-live="polite">'+jobs.length+' matching jobs</p>'+jobs.map(j=>{
    const answer=cxBucket(j)==='answered'?cxAnswer(j):null;
+   const guide=attention(j)?jobGuide(j):null;
    const note=answer?'#'+answer.n+' · '+answer.comments.find(c=>/Hiba (?:has )?(?:already )?answered/i.test(c.text)).text:j.reason||j.now||j.details||'Open for details';
-   return '<button class="jobline" data-cxjob="'+esc(j.id)+'"><strong>'+esc(j.title)+'</strong><small>'+esc(j.owner)+' · '+esc(cxLabels[cxBucket(j)])+'</small>'+esc(note.slice(0,320))+'</button>';
+   return '<button class="jobline" data-cxjob="'+esc(j.id)+'"><strong>'+esc(guide?.title||j.title)+'</strong><small>'+esc(j.owner)+' · '+esc(cxLabels[cxBucket(j)])+'</small>'+esc(guide?.why||note.slice(0,320))+'</button>';
   }).join('');
  }
 
@@ -327,22 +328,64 @@ function renderWork() {
     <p class="small muted">${src0 ? src(src0, 'The job list on GitHub') : ''} · Names such as Ibrahim, Omar and Saad are AI roles, not real people.</p>
   </div>`;
 }
-function cxJobSheet(id) {
-  const j = cxJobs().find(x => x.id === id); if (!j) return;
-  openSheet(`<p class="muted small">Job</p><h2 id="sheetTitle">${esc(j.title)}</h2>${cxJobCard(j)}
-    ${attention(j)?'<label>Instructions for the job owner<textarea id="jobInstruction" placeholder="What should happen next?"></textarea></label><button class="primary" id="jobReview">Review reply</button><p id="jobReceipt" role="status"></p>':''}
-    <div class="row"><button class="ghost" type="button" data-cxask="${esc(j.owner)}">Ask ${esc(cxShortAI(j.owner))} a question</button></div>`);
-  const review=document.getElementById('jobReview');
-  if(review)review.onclick=async()=>{
-    const input=document.getElementById('jobInstruction');
-    if(!input.value.trim())return input.focus();
-    if(await window.reviewPost({title:'[Job reply] '+j.title,body:'<!-- whysteps-command-center/1 -->\n**To:** '+j.owner+'\n**Job:** '+j.id+'\n\n'+input.value.trim()+'\n\nPlease update the job record. No automatic launch or spending.',labels:''})){
-      review.disabled=true;
-      document.getElementById('jobReceipt').textContent='Sent to a private GitHub issue. Waiting for the job record to change.';
-    }
-  };
+function jobGuide(j){
+ const demo=(j.now||'').match(/private (grade \d+ [\w-]+) demo/i);
+ const lesson=demo&&/lesson/i.test(j.title)&&/integration proof required/i.test(j.now);
+ const owner=j.owner||'the team';
+ return {
+  title:lesson?'Would you like to try the '+demo[1]+' lesson first?':'What would you like '+owner+' to do next?',
+  context:lesson?'The aim is for a child to tap an answer on the School page, get feedback and try again. The team reviewed a private example. You still need to see how the exercise works in the current website before deciding whether to accept it.':j.title+' — '+(j.reason||j.now||j.details||'The team has not supplied a decision brief.'),
+  why:lesson?'Ask for a private walkthrough so you can judge the wording, feedback and buttons yourself. This keeps final approval with you.':'Ask for an example and the exact decision before committing to a change.',
+  choices:[
+   lesson?['Show me the lesson first','Try it before deciding.','Please bring a private, working '+demo[1]+' example from the current website to my desk. Show me what a child sees after a correct answer, a mistake, a hint and a retry. Include phone and tablet checks, what still needs work and the exact decision you need. Use demo data only. Keep final approval pending.']:
+   ['Show me an example','Ask for proof before deciding.','Please show me a private example of the current result, what changed and what remains. Bring the exact decision back to my desk with options and your recommendation.'],
+   lesson?['Ask Claude Hiba to check it','Review the teaching before I try it.','Please ask Claude Hiba to check the wording, correct answer, hints and feedback for this age group. Bring her findings and any corrections to my desk for review.']:
+   ['Explain the options','Compare benefits, drawbacks and cost.','Please explain the decision in plain language, with alternatives, their effects, cost and your recommendation.'],
+   ['Request changes','Describe what you want improved.','Please revise the following before returning this to my desk. '],
+   ['Keep this on hold','Pause this item until I decide.','Please keep this item on hold until I decide. Continue independent work within existing permissions.'],
+   ['Write my own reply','Ask a question or give another instruction.','']
+  ]
+ };
 }
-
+function guidedSheet(j){
+ const g=jobGuide(j);
+ openSheet(`<div class="jobGuide"><p class="small muted">Your decision · ${esc(j.owner)}</p>
+ <h2 id="sheetTitle">${esc(g.title)}</h2><p>${esc(g.context)}</p>
+ <p class="guideWhy"><strong>Why I recommend the first option</strong><br>${esc(g.why)}</p>
+ <fieldset><legend>Choose one</legend>${g.choices.map(([title,desc],i)=>`<label><input type="radio" name="jobOption" value="${i}"><span><strong>${esc(title)}</strong><small>${esc(desc)}</small></span></label>`).join('')}</fieldset>
+ <label for="jobInstruction"><strong>Your reply · editable</strong></label>
+ <textarea id="jobInstruction" rows="5" placeholder="Choose an option or type your own reply"></textarea>
+ <p class="small">Only Send now posts to the private team inbox. These choices leave approval pending and do not start a paid session.</p>
+ <button class="primary" id="jobReview">Review reply</button><p id="jobReceipt" role="status"></p>
+ <details><summary>Original job and technical notes</summary>${cxJobCard(j)}</details></div>`);
+ const input=document.getElementById('jobInstruction'),review=document.getElementById('jobReview'),receipt=document.getElementById('jobReceipt');
+ const options=Array.from(document.querySelectorAll('.jobGuide input'));
+ let selected=-1;
+ for(const option of options)option.onchange=()=>{
+   if(input.value.trim()&&input.value!==g.choices[selected]?.[2]&&!confirm('Replace your edited reply with this option?')){
+    option.checked=false;if(selected>=0)options[selected].checked=true;return;
+   }
+   selected=Number(option.value);
+   input.value=g.choices[selected][2];receipt.textContent='';
+   if(selected>=2&&selected!==3)input.focus();
+ };
+ review.onclick=async()=>{
+  const message=input.value.trim();
+  if(!message||message===g.choices[2][2].trim()){
+   receipt.textContent=message?'Please say what you want changed.':'Choose an option or write a reply.';input.focus();return;
+  }
+  if(await window.reviewPost({title:'[Job reply] '+j.title,body:'<!-- whysteps-command-center/1 -->\n**To:** '+j.owner+'\n**Job:** '+j.id+'\n\n'+message+'\n\nPlease update the job record. No automatic approval, launch or spending.',labels:''})){
+    review.disabled=input.disabled=true;options.forEach(o=>o.disabled=true);
+    receipt.textContent='Sent to the private team inbox. The owner still needs to update this job.';
+  }
+ };
+}
+function cxJobSheet(id) {
+ const j=cxJobs().find(x=>x.id===id);if(!j)return;
+ if(attention(j))return guidedSheet(j);
+ openSheet(`<p class="muted small">Job</p><h2 id="sheetTitle">${esc(j.title)}</h2>${cxJobCard(j)}
+ <div class="row"><button class="ghost" type="button" data-cxask="${esc(j.owner)}">Ask ${esc(cxShortAI(j.owner))} a question</button></div>`);
+}
 /* ---------------------------------------------------------------- office visits: one card per job */
 function cxOfficeJobs(w) {
   const mine = cxJobs().filter(j => j.owner === w.id), open = mine.filter(j => j.status !== 'done').sort((a, b) => CX_ORDER[a.status] - CX_ORDER[b.status]);

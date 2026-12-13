@@ -100,3 +100,12 @@ body:has(#sheet:not([hidden])) .live-feed { display: none; }
 .cx-filters button[data-bucket=me]{background:#fff1cc;color:#673f12}
 .cx-sched li>div{min-width:0;overflow-wrap:anywhere}
 #pboard>.jobline{width:100%;overflow-wrap:anywhere;line-height:1.45;margin:6px 0;padding:12px}
+.jobGuide{overflow-wrap:anywhere;line-height:1.45}
+.jobGuide .guideWhy{padding:12px;background:#e6f4ef;color:#174d48;border-radius:12px}
+.jobGuide fieldset{border:none;min-width:0;margin:0 0 14px;padding:0}
+.jobGuide fieldset label{display:flex;gap:10px;align-items:flex-start;padding:12px;margin-top:8px;border:1px solid #b6cdc9;border-radius:12px;cursor:pointer}
+.jobGuide label:has(:checked){background:#e6f4ef;border-color:#216961}
+.jobGuide input[type=radio]{width:18px;height:18px;flex:none;accent-color:#216961}
+.jobGuide small{display:block;color:#485e61}
+.jobGuide textarea{width:100%;padding:12px;font:inherit;border:1px solid #abcac4;border-radius:12px;box-sizing:border-box}
+.jobGuide button.primary{width:100%}
