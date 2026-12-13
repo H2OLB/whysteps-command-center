@@ -388,7 +388,7 @@ function nowItems() {
       sub: t ? `${t.assigned ? 'Assigned to' : 'Being fixed by'} ${t.who} · ${rs.length ? plural(rs.length, 'expert') + ' involved' : 'no expert role named yet'}` : `Goes to ${df.who}${df.team ? ', lead of ' + df.team : ''}`,
       roles: rs, url: t ? t.url : d.url, task: `Fix ${d.id} (${d.title}). Evidence: ${d.evidence}` }; });
   const RANK = { "Hiba's decision": 0, 'Team decision to keep or overrule': 1, 'New rule': 2, 'Teaching rule (v1 wording)': 3 };
-  const y = S.decisions.pending.filter(p => !designFirst(p) && p.kind in RANK && stateOf(p.id).k !== 'git').sort((a, b) => RANK[a.kind] - RANK[b.kind])
+  const y = S.decisions.pending.filter(p => !designFirst(p) && !p.readReport && p.kind in RANK && stateOf(p.id).k !== 'git').sort((a, b) => RANK[a.kind] - RANK[b.kind])
     .map(p => { const real = (p.options && p.options.length) ? p.options : ['Approve'];
       return { id: p.id, cls: 'y', tag: p.kind === "Hiba's decision" ? 'Your decision' : p.kind, title: p.title, opts: [...real, ...(real.some(o => /^not yet$/i.test(o)) ? [] : ['Not yet'])], url: p.url, dec: true, fromAI: p.fromAI || null,
         bring: /^Teaching rule/.test(p.kind) ? 102 : null, multi: !!p.multi }; });
@@ -826,7 +826,7 @@ function deptGroups() {
 }
 const deptRoles = g => g.groups.flatMap(x => x.rs);
 const liveDefects = () => defects.filter(d => /^Issue/i.test(d.status || ''));
-function deptDecisions(g) { const rs = new Set(deptRoles(g)); return S.decisions.pending.filter(p => !designFirst(p) && rs.has(BRINGS[p.id] || (g.id === 'lead' ? 101 : -1))); }
+function deptDecisions(g) { const rs = new Set(deptRoles(g)); return S.decisions.pending.filter(p => !designFirst(p) && !p.readReport && rs.has(BRINGS[p.id] || (g.id === 'lead' ? 101 : -1))); }
 function expertsHallHTML() {
   if (st.deptRoom) { const g = deptGroups().find(x => x.id === st.deptRoom); if (g) return deptRoomHTML(g); }
   const live = liveDefects();
@@ -893,7 +893,7 @@ function hqBubble() {
   const q = officeQueue(), front = q[0], brk = onBreak(); if (brk || !front) return '';
   const v = visitorOf(front), dept = v.kind === 'ai' ? 'AI workspace' : deptPlain(roleBy[v.n]?.dept);
   if (front.called) return `<p class="hq-b-who">You called #${v.n} · ${esc(dept)}</p><p class="hq-b-q">${esc(roleBy[v.n].title)}</p><p class="small" style="margin:0 0 6px">${esc(String(front.sub).slice(0, 160))}${String(front.sub).length > 160 ? '…' : ''}</p><div class="hq-b-row"><button class="chip" type="button" data-role="${v.n}">Their job and findings</button></div>`;
-  return `<p class="hq-b-who" title="${esc(v.name)}">${v.kind === 'role' ? '#' + v.n + ' ' + esc(dept) : esc(v.name)} asks you · 1 of ${q.length}</p><p class="hq-b-q">${esc(front.title)}</p>
+  return `<p class="hq-b-who" title="${esc(v.name)}">${v.kind === 'role' ? '#' + v.n + ' ' + esc(dept) : esc(v.name)} asks you · Formal question 1 of ${q.length}</p><p class="hq-b-q">${esc(front.title)}</p>
     <div class="hq-b-row">${front.dec ? `<button class="chip ex" type="button" data-explain="${esc(front.id)}">🤔 Explain</button>` : ''}${front.url ? `<a class="chip" href="${esc(front.url)}" target="_blank" rel="noopener">Evidence</a>` : ''}${v.kind === 'role' ? `<button class="chip" type="button" data-role="${v.n}">Ask #${v.n}</button>` : ''}</div>`;
 }
 function hqStamps() {
@@ -962,6 +962,7 @@ function hqHTML() {
     <div class="hq-floors" role="group" aria-label="Floors">${views.map(([k, n]) => `<button class="chip" type="button" data-hqview="${k}">${n}</button>`).join('')}<button class="chip" type="button" id="officeToggle" aria-pressed="true">List view</button>${mailPill()}</div>
     <div id="hqSlot" class="hq-slot"></div>
     <p class="small muted hq-hint">Tap a room, team or person · drag to move · two fingers (or right-drag) to turn and tilt · pinch to zoom · from GitHub ${fmt(S.generated.at)}</p>
+    ${room==='office'?'<div class="officeHub"><div>'+officeOpen().filter(attention).map(j=>'<button class="primary" data-cxjob="'+esc(j.id)+'">'+esc(jobGuide(j).title)+'</button>').join('')+'<button class="ghost" data-hub="finance">Finance &amp; reports</button></div></div>':''}
     ${panel}</section>`;
 }
 function mountHQ() {
@@ -1528,12 +1529,15 @@ function officeHTML() {
 function designFirst(p){
  return /graphics audit|design-sizes|visual (audit|revision)|graphics review/i.test(p.title||'')&&!p.readyForFounder;
 }
+function readingList(){
+ return S.decisions.pending.filter(p=>p.readReport&&!designFirst(p)).map(p=>'<details><summary>'+esc(p.title)+'</summary><p>For information only · No decision required</p><p>'+esc(p.explain||p.group)+'</p></details>').join('');
+}
 function officeJobs(){return S.jobs?.jobs||[]}
 function officeOpen(){return officeJobs().filter(j=>j.status!=='done')}
 function officeView(){
  const jobs=officeOpen(),needs=jobs.filter(attention),holds=jobs.filter(j=>j.hold);
  return `<section class="officeHub" aria-label="Office controls">
- <div><button class="primary" data-hub="desk">My desk · ${needs.length} jobs · ${pendingCount()} decisions</button>
+ <div><button class="primary" data-hub="desk">My desk · ${plural(needs.length,"job")} · ${plural(pendingCount(),"decision")}</button>
  <button class="ghost" data-hub="team">AI lab · ${jobs.length} open</button>
  <button class="ghost" data-hub="hold">Holds · ${holds.length}</button>
  <button class="ghost" data-hub="design">Design · Manus</button>
@@ -1571,7 +1575,7 @@ function officePanel(mode,owner){
   html='<p>Manual backlog only. Review revised proposals in the Studio. No paid session starts here.</p>'+studio('Visual proposals','Revised proposals')+'<h3>Audits awaiting design review</h3>'+S.decisions.pending.filter(p=>designFirst(p)&&stateOf(p.id).k!=='git').map(p=>'<details><summary>'+esc(p.title)+'</summary><p>'+esc(p.explain||p.group||'Waiting for revised evidence.')+'</p></details>').join('')+'<h3>Visual review path</h3>'+rows(open.filter(j=>cxBucket(j)==='visual'));
  }else if(mode==='finance'){
   title='Finance';
-  html='<p>Live AI balances and spending are unavailable. Manus requires manual approval before each paid step.</p><p>'+esc(S.finance?.estimate?.text||'No estimate recorded.')+'</p>'+rows(open.filter(j=>/cost|billing|price|payment|budget/i.test(j.title)));
+  html=readingList()+'<p>Live AI balances and spending are unavailable. Manus requires manual approval before each paid step.</p><p>'+esc(S.finance?.estimate?.text||'No estimate recorded.')+'</p>'+rows(open.filter(j=>/cost|billing|price|payment|budget/i.test(j.title)));
  }else if(mode==='changes'){
   title='Recent recorded changes';
   html=activity.slice(0,12).map(a=>'<p>'+esc(fmt(a.date))+' · '+esc(a.title)+'</p>').join('');
@@ -1792,7 +1796,7 @@ const newIssueURL = (title, b, labels) => `${GH}/issues/new?title=${encodeURICom
 let recorded = (S.decisions && S.decisions.recorded) || [];
 const inGit = id => recorded.filter(e => e.id === id).slice(-1)[0];
 const pendingList = () => [
-  ...S.decisions.pending.filter(p=>!designFirst(p)),
+  ...S.decisions.pending.filter(p=>!designFirst(p) && !p.readReport),
   ...(S.coordination.openDecisions || []).map(o => ({ id: 'open-' + o.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40), group: 'Open decisions listed in COORDINATION.md', kind: 'Open decision', title: o.text[0].toUpperCase() + o.text.slice(1), options: [], url: o.url }))
 ];
 const drafts = store.get('decision-drafts', {});
