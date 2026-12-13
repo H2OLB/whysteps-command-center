@@ -1,6 +1,22 @@
 window.WS_SITE=null;
 for(const event of ["online","offline"])window.addEventListener(event,()=>{const el=document.getElementById("offlineNote");if(el)el.hidden=navigator.onLine});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
+if('serviceWorker' in navigator){
+ const sw=navigator.serviceWorker;
+ let previous=sw.controller;
+ sw.addEventListener('controllerchange',()=>{
+  if(previous&&!document.getElementById('officeUpdate')){
+   const b=document.createElement('button');
+   b.id='officeUpdate';b.className='primary';
+   b.textContent='New version ready · Save your drafts, then tap to reload';
+   b.onclick=()=>location.reload();
+   document.body.prepend(b);
+  }
+  previous=sw.controller;
+ });
+ sw.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})});
+ }).catch(()=>{});
+}
 /* WhySteps Command Center, live version (Hiba's plan, 26 Nov 2026). Used only on the public GitHub Pages copy
    (H2ONLB/whysteps-command-center); the Claude Artifact copies keep data/snapshot.js and never load this file.
 
