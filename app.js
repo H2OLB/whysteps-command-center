@@ -363,10 +363,10 @@ function assignRecords() { // newest last: [{ project, who, at, url, pending }]
 const lastRec = project => assignRecords().filter(x => x.project === project).slice(-1)[0];
 const leadOf = teamId => { const r = lastRec('Team lead: ' + teamId); return r ? r.who : TEAM_LEADS[teamId] || 'Claude Onsi'; };
 function defaultFor(id) { const n = rolesFor(id)[0], g = n ? teamOfRole(n) : null; return g ? { who: leadOf(g.id), team: g.name } : { who: 'Claude Onsi', team: null }; }
-function assignOut(project, who, title, text) {
+async function assignOut(project, who, title, text) {
   NOW = null;
-  sendOut({ kind: 'assign', key: 'assign-' + project.replace(/\W+/g, '-').toLowerCase() + '-' + Date.now().toString(36), title,
-    labels: 'command-center,assignment', body: body({ to: who, project, text }) }, () => openGH(newIssueURL(title, body({ to: who, project, text }), 'command-center,assignment')));
+  if(!await sendOut({ kind: 'assign', key: 'assign-' + project.replace(/\W+/g, '-').toLowerCase() + '-' + Date.now().toString(36), title,
+    labels: 'command-center,assignment', body: body({ to: who, project, text }) }))return;
   setTimeout(() => { NOW = null; const y = scrollY; renderNow(); scrollTo(0, y); }, 400);
 }
 function assignRow(id, title) {
@@ -512,7 +512,7 @@ function tmVerdict(v) {
   toast(v === 'angry' ? `😡 #${n} goes back to finish it 100%.` : v === 'ok' ? `✓ #${n} approved: on to the next job.` : v === 'fix' ? `✍ #${n} has your instructions.` : `#${n} later.`);
   store.set('teamMeetCur', next || n); const y = scrollY; renderNow(); scrollTo(0, y);
 }
-function tmEnd() {
+async function tmEnd() {
   const g = tmGroup(); if (!g) return; const L = deptRoles(g), N = tmNotes(g.id);
   const of = v => L.filter(n => N[n] && N[n].v === v), angry = of('angry'), ok = of('ok'), fix = of('fix'), ask = of('ask'), rest = L.filter(n => !N[n] || N[n].v === 'skip');
   if (!angry.length && !ok.length && !fix.length && !ask.length) { toast('Give the team a verdict first: for everyone at once, or person by person.'); return; }
@@ -528,7 +528,7 @@ function tmEnd() {
     `**Not discussed yet (${rest.length}):** ${rest.length ? rest.map(n => '#' + n).join(', ') : 'none'}`].join('\n');
   const project = `Team meeting: ${g.name}`, b = body({ to: 'Claude Hiba, Claude Onsi', project, roles: L.map(n => '#' + n).join(', '), text });
   const lb = angry.length ? 'command-center,not-done-properly' : 'command-center';
-  sendOut({ kind: 'message', title: 'Message: ' + project, body: b, labels: lb }, () => { openGH(newIssueURL('Message: ' + project, b, lb)); toast('🚀 GitHub opened with the meeting minutes. They are posted only when you press the green Submit there.'); });
+  if(!await sendOut({ kind: 'message', title: 'Message: ' + project, body: b, labels: lb }))return;
   const last = store.get('teamMeetLast', {}) || {}; last[g.id] = { at: new Date().toISOString(), angry: angry.length, ok: ok.length, fix: fix.length, ask: ask.length }; store.set('teamMeetLast', last);
   const all = store.get('teamMeetNotes', {}) || {}; all[g.id] = {}; store.set('teamMeetNotes', all);
   const q = store.get('calledTeams', []) || [];
@@ -593,18 +593,18 @@ function quickBox(id, to, project, thread, label, ph) {
   return `<div class="quickbox"><label for="qb-${id}" class="small"><strong>${esc(label)}</strong></label>
     <textarea id="qb-${id}" rows="2" placeholder="${esc(ph || 'Write a comment, an update or an answer…')}"></textarea>
     <div class="row"><button class="primary" type="button" data-qb="${esc(id)}" data-qbto="${esc(to)}" data-qbproject="${esc(project)}" data-qbthread="${thread || ''}">${icon('send')}${DB ? '📮 Put in my box' : thread ? 'Reply' : 'Send'}</button>
-    <span class="small muted">${DB ? '📮 Goes in your box; 🚀 Send all sends it to GitHub.' : '🚀 Opens GitHub filled in; press the green Submit.'}</span></div></div>`;
+    <span class="small muted">${DB ? '📮 Goes in your box; 🚀 Send all sends it to GitHub.' : 'Review and send here.'}</span></div></div>`;
 }
-function quickSend(btn) {
+async function quickSend(btn) {
   const id = btn.dataset.qb, ta = document.getElementById('qb-' + id), text = ta ? ta.value.trim() : '';
   if (!text) { toast('Write something first.'); ta && ta.focus(); return; }
   if (SECRET.test(text)) { toast('That looks like a password or key. Never put it on GitHub.'); return; }
   const thread = btn.dataset.qbthread ? +btn.dataset.qbthread : null, t = thread && THREADS.find(x => x.n === thread);
   const b = body({ to: btn.dataset.qbto, project: btn.dataset.qbproject, text, links: t ? t.url : '' });
   const title = 'Message: ' + btn.dataset.qbproject;
-  sendOut({ kind: 'message', title: thread ? '' : title, body: b, labels: 'command-center', issue: thread }, () => {
-    if (t) { copy(b, 'Reply'); window.open(t.url + '#new_comment_field', '_blank', 'noopener'); return; }
-    openGH(newIssueURL(title, b, 'command-center')); toast('🚀 GitHub opened with your message. It is posted only when you press the green Submit there.'); });
+  if(!await sendOut({ kind: 'message', title: thread ? '' : title, body: b, labels: 'command-center', issue: thread }))return;
+
+
   if (ta) ta.value = '';
 }
 /* "Explain it simply": plain-English notes for each of Hiba's own decisions (from the approval sheet of 22 Nov 2026),
@@ -935,7 +935,7 @@ function answerSheet(id, mode, picks) {
       ${own ? `<button class="ghost" type="button" data-editans="${esc(id)}">✏️ Start from an answer instead</button>` : `<button class="ghost" type="button" data-ownans="${esc(id)}">💬 Write my own instead</button>`}</div>`);
   setTimeout(() => $('#ansText')?.focus(), 30);
 }
-function answerGo(t) {
+async function answerGo(t) {
   const id = t.dataset.ansgo, txt = ($('#ansText')?.value || '').trim(), p = pendingList().find(x => x.id === id) || S.decisions.pending.find(x => x.id === id);
   if (!p) return;
   if (txt.length < 3) { toast('Write your answer in the box first.'); $('#ansText')?.focus(); return; }
@@ -943,7 +943,7 @@ function answerGo(t) {
   const picks = [...document.querySelectorAll('#sheet [data-anspick][aria-pressed="true"]')].map(b => b.dataset.anspick);
   const choice = t.dataset.ansmode === 'edit' && picks.length ? `Edited answer: ${picks.join(' + ')}` : 'Own answer';
   saveDraft(id, { choice, comment: txt }); const m = decisionMessage(p, drafts[id]); closeSheet();
-  sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels }, () => { openGH(newIssueURL(m.title, m.body, m.labels)); toast('🚀 GitHub opened with your answer. It counts once you press the green Submit there.'); });
+  if(!await sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels }))return;
   if (st.multi) st.multi[id] = null;
   if (st.view === 'now' && st.office) { sent[id] = new Date().toISOString(); store.set('sent-to-github', sent); setTimeout(() => { if (st.view === 'now') renderNow(); }, 300); }
 }
@@ -1033,12 +1033,12 @@ function aiTeamPanel() {
     <ul class="aiteam-list">${WORKSPACES.map(card).join('')}</ul>
     <button class="primary angry" type="button" data-meetangry="all">😡 Whole AI team: not done properly</button></section>`;
 }
-function meetAngry(key) {
+async function meetAngry(key) {
   const ws = key === 'all' ? WORKSPACES : WORKSPACES.filter(w => w.key === key); if (!ws.length) return;
   const to = ws.map(w => w.id).join(', '), m = meetings()[0];
   const b = body({ to, project: 'Not done properly', text: `😡 ${ANGRY_NOTE}` });
   const title = `😡 Not done properly: ${key === 'all' ? 'the whole AI team' : to}`;
-  sendOut({ kind: 'message', title, body: b, labels: 'command-center,not-done-properly' }, () => { openGH(newIssueURL(title, b, 'command-center,not-done-properly')); toast('🚀 GitHub opened. Press the green Submit there.'); });
+  if(!await sendOut({ kind: 'message', title, body: b, labels: 'command-center,not-done-properly' }))return;
   toast(`😡 ${key === 'all' ? 'The whole AI team goes' : to + ' goes'} back to finish it 100%. ${DB ? 'It is in your 📮 box: press 🚀 Send all.' : ''}`);
 }
 function botSheet(key) {
@@ -1255,12 +1255,12 @@ async function liveAsk() {
 function liveTranscript() {
   return LIVE.msgs.filter(m => m.content && m.content !== 'Thinking…').map(m => `${m.role === 'user' ? 'Hiba' : 'Live Claude (in this page)'}: ${m.content}`).join('\n\n');
 }
-function liveShare(to) {
+async function liveShare(to) {
   const m = meetings()[0], tr = liveTranscript();
   const body = ['<!-- whysteps-command-center/1 -->', '**To:** Claude Hiba, Claude Onsi, ChatGPT', '**From:** Hiba (founder)', '**Project / feature:** Meeting room · discussion with Live Claude', '',
     `Discussion between Hiba and Live Claude (a Claude running inside the Command Center page, reading the GitHub snapshot of ${fmt(S.generated.at)}). Its suggestions are not decisions until Hiba says so.`, '', tr].join('\n');
   if (to === 'github' && DB) { const ttl = `[Meeting] ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: TZ }).format(new Date())}: discussion with Live Claude`;
-    sendOut({ kind: 'meeting', title: m ? '' : ttl, body, labels: 'meeting,command-center', issue: m ? m.n : null }, () => liveShare('github-direct')); return; }
+    if(!await sendOut({ kind: 'meeting', title: m ? '' : ttl, body, labels: 'meeting,command-center', issue: m ? m.n : null }))return; return; }
   if (to === 'github' || to === 'github-direct') {
     if (m) { copy(body, 'Discussion').then(() => toast('Discussion copied. GitHub opens: paste it in the comment box and press Comment.')); window.open(m.url + '#new_comment_field', '_blank', 'noopener'); return; }
     const title = `[Meeting] ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: TZ }).format(new Date())}: discussion with Live Claude`;
@@ -1654,12 +1654,17 @@ function outboxBarHTML() {
 }
 function withReplyTo(b, n) { return n && !/\*\*Reply-to:\*\*/.test(b) ? b.replace('<!-- whysteps-command-center/1 -->', `<!-- whysteps-command-center/1 -->\n**Reply-to:** #${n}`) : b; }
 /* Save to the 📮 box (no popup). Without a db (a plain page), open GitHub for this one answer as before. */
-function sendOut(o, openGitHub) {
-  if (!DB) return openGitHub();
-  const key = outKey(o.key || (o.kind + '-' + Date.now().toString(36)));
-  DB.collection('outbox').doc(key).set({ kind: o.kind, title: o.title || (o.issue ? 'Reply on #' + o.issue : ''), body: withReplyTo(o.body, o.issue), labels: withRecipients(o.labels, o.body), issue: o.issue || null, ref: o.key && o.key.startsWith('dec-') ? o.key.slice(4) : null, at: new Date().toISOString(), status: 'waiting', from: 'Hiba (founder)' })
-    .then(() => toast('📮 In your box. Press 🚀 Send all when you are ready.'))
-    .catch(e => { if (e && e.code === 'quota_exceeded') toast('The box is full: press 🚀 Send all first.'); else openGitHub(); });
+async function sendOut(o) {
+ if(SECRET.test(o.body)||SECRET.test(o.title||'')){toast('Remove any passwords or keys before sending.');return false}
+ if(!window.reviewPost){toast('Update the app and try again. Nothing sent.');return false}
+ const ok=await window.reviewPost({...o,body:withReplyTo(o.body,o.issue),labels:withRecipients(o.labels,o.body)});
+ if(ok&&o.kind==='decision'){
+  const id=o.key.slice(4);
+  sent[id]=new Date().toISOString();store.set('sent-to-github',sent);
+  const note=document.getElementById('st-'+id);
+  if(note)note.textContent='Sent · awaiting the next board update.';
+ }
+ return ok;
 }
 /* Send all (fixed 24 Nov 2026): a GitHub link can only carry about 7,500 characters. Before, a longer box was
    "copied to paste" and GitHub opened with an empty post: 34 answers were lost that way (#109). Now the box is
@@ -1736,7 +1741,7 @@ function decisionCard(p) {
     ${explainBtn(p.id)}${opts.length ? `<div class="opts" role="group" aria-label="Your answer">${opts.map(o => `<button class="opt" type="button" data-opt="${esc(o)}" aria-pressed="${dr.multi ? (dr.choice || '').split(' + ').includes(o) : dr.choice === o}">${esc(o)}</button>`).join('')}</div>${opts.filter(o => !/^not yet$/i.test(o) && !/^change it/i.test(o)).length >= 2 ? `<button class="chip multi" type="button" data-cardmulti aria-pressed="${!!dr.multi}">${dr.multi ? '☑ Several answers: on' : '☑ More than one answer applies'}</button>` : ''}` : ''}
     ${opts.length ? `<div class="row">${ownAnswerBtns(p.id, 'chip')}</div>` : ''}
     <label class="small muted">Comment${opts.length ? ' (optional)' : ''}<textarea data-comment placeholder="${opts.length ? 'Anything the team should know' : 'Your decision, in your words'}">${esc(dr.comment || '')}</textarea></label>
-    <div class="row"><button class="primary" type="button" data-record>Record decision on GitHub</button><button class="ghost" type="button" data-askclaude>${icon('copy')}Ask Claude to record</button></div>
+    <div class="row"><button class="primary" type="button" data-record>Send answer</button><button class="ghost" type="button" data-askclaude>${icon('copy')}Ask Claude to record</button></div>
     <div id="st-${esc(p.id)}">${stateHTML(p.id)}</div></article>`;
 }
 function decisionMessage(p, d) {
@@ -1751,7 +1756,7 @@ function renderDecisions() {
   view.innerHTML = `<div class="band"><h1>Decisions: ${pendingCount()} waiting for Hiba</h1>${outboxBarHTML()}
     <p class="lede">Only items recorded in GitHub are listed, and nothing counts as decided until your answer is on GitHub. Founder decisions are kept apart from #101's technical readiness, which is advisory.</p>
     <div class="callout teal"><h3>How recording works</h3>
-      <p class="small"><strong>Record decision on GitHub</strong> opens a GitHub Issue already filled in with your answer; it is recorded when you press <em>Submit</em> there. <strong>Ask Claude to record</strong> copies a request you paste into a Claude chat, which posts it for you. This page cannot write to GitHub itself, so it never says “recorded” until a refreshed snapshot shows the Issue.</p></div>
+      <p class="small">Choose or write your answer, review it, then tap Send now. Wait for a receipt before closing.</p></div>
     <div class="seg" role="group" aria-label="Show">${[['waiting', `Waiting (${pendingCount()})`], ['approved', `Decided, on record (${approved.length})`]].map(([k, l]) => `<button type="button" data-dtab="${k}" aria-pressed="${st.dtab === k}">${l}</button>`).join('')}</div>
     ${st.dtab === 'approved' ? `<ul class="list section">${approved.map(a => `<li><span class="pill good">Decided</span> <strong>${esc(a.title)}</strong><div>${esc(a.text)}</div><div class="meta"><span>${esc(a.by)}, ${fmt(a.date)}</span><span>${esc(a.where)}</span>${src(a.url)}</div></li>`).join('')}</ul>` :
       Object.keys(groups).length ? Object.entries(groups).map(([k, ps]) => `<div class="dgroup"><h2>${esc(k)} <span class="muted small">(${ps.length})</span></h2><p class="small muted">${esc(ps[0].group)}</p><div class="grid">${ps.map(decisionCard).join('')}</div></div>`).join('') : `<div class="empty section">Nothing waiting.</div>`}
@@ -1831,8 +1836,8 @@ function composeHTML() {
     <label>Message<textarea id="m-text" rows="5">${esc(d.text)}</textarea></label>
     ${secret ? '<p class="error">This looks like a password or key. Never put passwords, keys or children\'s material in GitHub.</p>' : '<p class="small muted">Never include children\'s school material, personal records, passwords or keys.</p>'}
     <div class="state local"><strong>Draft, not posted.</strong> Saved on this device only.</div>
-    <div class="row"><button class="primary" type="button" id="m-github" ${secret || badRoles.length ? 'disabled' : ''}>Post on GitHub</button><button class="ghost" type="button" id="m-claude" ${secret || badRoles.length ? 'disabled' : ''}>${icon('copy')}Ask Claude to post</button><button class="ghost" type="button" id="m-copy">${icon('copy')}Copy message</button><button class="ghost" type="button" id="m-clear">Clear</button></div>
-    <p class="small muted">Post on GitHub opens GitHub with your message filled in; it is posted when you press the green Submit there. A message does not wake any account: Claude Hiba, Claude Onsi or ChatGPT reads it when you open that account and ask.</p></form>`;
+    <div class="row"><button class="primary" type="button" id="m-github" ${secret || badRoles.length ? 'disabled' : ''}>Review and send</button><button class="ghost" type="button" id="m-claude" ${secret || badRoles.length ? 'disabled' : ''}>${icon('copy')}Ask Claude to post</button><button class="ghost" type="button" id="m-copy">${icon('copy')}Copy message</button><button class="ghost" type="button" id="m-clear">Clear</button></div>
+    <p class="small muted">Review your message and send it here. Sending requires Issues read and write permission.</p></form>`;
 }
 function renderMessages() {
   const f = st.inbox || 'all';
@@ -1960,7 +1965,7 @@ function route() {
 }
 addEventListener('hashchange', () => { route(); $('#main').focus({ preventScroll: true }); scrollTo(0, 0); });
 addEventListener('resize', () => renderTabs());
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const t = e.target.closest('button,a,[data-walk],[data-visit],[data-role],[data-bot],[data-botwave],[data-openbox]'); if (!t) { return; }
   const pv = S.website && S.website.preview;
   if (SITE_LOCAL && (t.id === 'siteBtn' || (t.tagName === 'A' && pv && t.getAttribute('href') === pv.url) || t.dataset.site)) { e.preventDefault(); return openSite(); }
@@ -2014,9 +2019,9 @@ Keep it short: what you are working on, what you suggest to improve, and anythin
     if (t.id === 'meetClaude') return copy(`Please post this to GitHub in H2ONLB/whysteps (internal/command-center/README.md, "Posting messages"). ${isNew ? `Open a new Issue titled "${title}" with the labels meeting and command-center.` : `Add it as a comment on Issue #${m.n}.`} Post the text exactly, then tell me the link.
 
 ${body}`, 'Request for Claude');
-    sendOut({ kind: 'meeting', title: isNew ? title : '', body, labels: 'meeting,command-center', issue: isNew ? null : m.n }, () => {
-      if (isNew) { openGH(newIssueURL(title, body, 'meeting,command-center')); toast('🚀 GitHub opened with your meeting. It starts when you press the green Submit there.'); return; }
-      copy(body, 'Note').then(() => toast('Note copied. GitHub opens: paste it in the comment box and press Comment.')); window.open(m.url + '#new_comment_field', '_blank', 'noopener'); }); return;
+    return sendOut({ kind: 'meeting', title: isNew ? title : '', body, labels: 'meeting,command-center', issue: isNew ? null : m.n });
+
+
   }
   if (t.dataset.desk === 'go-office') return enterRoom('office');
   if (t.dataset.qb) return quickSend(t);
@@ -2041,14 +2046,14 @@ ${body}`, 'Request for Claude');
   if (t.dataset.angrygo) { const id = t.dataset.angrygo, txt = ($('#angryText')?.value || '').trim() || ANGRY_NOTE;
     if (SECRET.test(txt)) { toast('That looks like a password or key. Never put it on GitHub.'); return; }
     const p = pendingList().find(x => x.id === id) || { id, title: id, group: 'Office' }; saveDraft(id, { choice: '😡 Not done properly: redo it 100%', comment: txt }); const m = decisionMessage(p, drafts[id]); closeSheet();
-    sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels + ',not-done-properly' }, () => { openGH(newIssueURL(m.title, m.body, m.labels + ',not-done-properly')); toast('🚀 GitHub opened. Press the green Submit there.'); });
+    if(!await sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels + ',not-done-properly' }))return;
     sent[id] = new Date().toISOString(); store.set('sent-to-github', sent); toast('😡 Sent back. It does not come back until it is done 100% and explained.');
     const f = $('.visitor.front'); if (f) f.classList.add('leaving', 'angry');
     if (st.view === 'now') setTimeout(() => { if (st.view === 'now') renderNow(); }, 600); return; }
   if (t.dataset.sbgo) { const id = t.dataset.sbgo, txt = ($('#sbText')?.value || '').trim(); if (!txt) { toast('Write what the team should fix first.'); $('#sbText')?.focus(); return; }
     if (SECRET.test(txt)) { toast('That looks like a password or key. Never put it on GitHub.'); return; }
     const p = pendingList().find(x => x.id === id); saveDraft(id, { choice: 'Send back to fix', comment: txt }); const m = decisionMessage(p, drafts[id]); closeSheet();
-    sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels }, () => { openGH(newIssueURL(m.title, m.body, m.labels)); toast('🚀 GitHub opened. Press the green Submit there.'); });
+    if(!await sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels }))return;
     if (st.view === 'now' && st.office) { sent[id] = new Date().toISOString(); store.set('sent-to-github', sent); setTimeout(() => { if (st.view === 'now') renderNow(); }, 300); } return; }
   if (t.dataset.explain) return explainSheet(t.dataset.explain);
   if (t.dataset.exlive) return exLive();
@@ -2098,7 +2103,7 @@ ${body}`, 'Request for Claude');
     return; }
   if (t.dataset.ansgo) return answerGo(t);
   if (t.dataset.quickmulti) { const L = (st.multi && st.multi[t.dataset.quickmulti]) || []; if (!L.length) { toast('Pick at least one answer first.'); return; } t.dataset.quickdec = t.dataset.quickmulti; t.dataset.opt = L.join(' + '); st.multi[t.dataset.quickmulti] = null; }
-  if (t.dataset.quickdec) { if (t.closest('#sheet')) closeSheet(); const p = S.decisions.pending.find(x => x.id === t.dataset.quickdec) || (t.dataset.quickdec === 'site-link' ? { id: 'site-link', kind: 'Website check', title: 'Does the website open for Hiba?', url: S.website.githubUrl } : null); if (!p) return; saveDraft(p.id, { choice: t.dataset.opt }); const m = decisionMessage(p, drafts[p.id]); sendOut({ kind: 'decision', key: 'dec-' + p.id, title: m.title, body: m.body, labels: m.labels }, () => { openGH(newIssueURL(m.title, m.body, m.labels)); toast('🚀 GitHub opened with your answer. It counts once you press the green Submit there.'); });
+  if (t.dataset.quickdec) { if (t.closest('#sheet')) closeSheet(); const p = S.decisions.pending.find(x => x.id === t.dataset.quickdec) || (t.dataset.quickdec === 'site-link' ? { id: 'site-link', kind: 'Website check', title: 'Does the website open for Hiba?', url: S.website.githubUrl } : null); if (!p) return; saveDraft(p.id, { choice: t.dataset.opt }); const m = decisionMessage(p, drafts[p.id]); if(!await sendOut({ kind: 'decision', key: 'dec-' + p.id, title: m.title, body: m.body, labels: m.labels }))return;
     if (st.view === 'now' && st.office) { sent[p.id] = new Date().toISOString(); store.set('sent-to-github', sent); stampFX(t); const f = $('.visitor.front'); if (f) f.classList.add('leaving', 'happy'); setTimeout(() => { if (st.view === 'now') renderNow(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600); }
     return; }
   if (t.dataset.thread) return threadDrawer(+t.dataset.thread);
@@ -2117,9 +2122,9 @@ ${body}`, 'Request for Claude');
     if (t.id === 'm-copy') return copy(m.b, 'Message');
     if (t.id === 'm-claude') return copy(`Please post this to GitHub in H2ONLB/whysteps (internal/command-center/README.md, "Posting messages"). ${m.t ? `Add it as a comment on Issue #${m.t.n}.` : `Open a new Issue titled "${m.title}" with the label command-center.`} Post the text exactly as written below, then tell me the link.\n\n${m.b}`, 'Request for Claude');
     if (SECRET.test(m.b)) { toast('That looks like a password or key. Never put it on GitHub.'); return; }
-    sendOut({ kind: 'message', title: m.t ? '' : m.title, body: m.b, labels: 'command-center', issue: m.t ? m.t.n : null }, () => {
-      if (m.t) { copy(m.b, 'Reply'); window.open(m.t.url + '#new_comment_field', '_blank', 'noopener'); return; }
-      openGH(newIssueURL(m.title, m.b, 'command-center')); toast('🚀 GitHub opened with your message. It is posted only when you press the green Submit there.'); }); return;
+    if(!await sendOut({ kind: 'message', title: m.t ? '' : m.title, body: m.b, labels: 'command-center', issue: m.t ? m.t.n : null }))return;
+
+
   }
   if (t.id === 'copyRefresh') return copy(REFRESH, 'The refresh request was');
   const card = t.closest('[data-dec]');
@@ -2132,10 +2137,10 @@ ${body}`, 'Request for Claude');
     if (!d.choice && !(d.comment || '').trim()) { toast('Pick an answer or write your decision first.'); return; }
     const m = decisionMessage(p, d);
     if (t.matches('[data-askclaude]')) return copy(`Please record this founder decision on GitHub in H2ONLB/whysteps (internal/command-center/README.md, "Recording decisions"): open a new Issue titled "${m.title}" with the labels decision and command-center, post the text below exactly, then tell me the link.\n\n${m.body}`, 'Request for Claude');
-    sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels }, () => { openGH(newIssueURL(m.title, m.body, m.labels)); toast('🚀 GitHub opened with your decision. It is recorded only when you press the green Submit there.'); }); return;
+    if(!await sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels }))return; return;
   }
 });
-document.addEventListener('click', e => { if (e.target.matches('.sheet-back')) closeSheet(); });
+document.addEventListener('click', async e => { if (e.target.matches('.sheet-back')) closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('site-open')) { closeSite(); return; } if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet();
   if (e.target.id === 'liveQ' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); liveAsk(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.tagName && e.target.tagName.toLowerCase() === 'g' && e.target.dataset && (e.target.dataset.role || e.target.dataset.bot || e.target.dataset.botwave || e.target.dataset.openbox)) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); return; }

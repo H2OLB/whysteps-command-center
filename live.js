@@ -4,7 +4,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{upda
 /* WhySteps Command Center, live version (Hiba's plan, 26 Nov 2026). Used only on the public GitHub Pages copy
    (H2ONLB/whysteps-command-center); the Claude Artifact copies keep data/snapshot.js and never load this file.
 
-   1. Asks once for Hiba's read-only GitHub key and keeps it in this browser only (localStorage). Never in code.
+   1. Asks once for Hiba's fine-grained GitHub key and keeps it in this browser only (localStorage). Never in code.
    2. Reads snapshot.json from the private repo (branch cc-data, written by .github/workflows/command-center-data.yml)
       through the GitHub API, then checks again every 60 seconds with the ETag, so an unchanged check is answered
       "304 Not modified" and does not count against GitHub's limit. Checks pause while the tab is hidden.
@@ -54,22 +54,22 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 /* ------------------------------------------------------------ the one-screen key form */
 function keyForm(msg) {
-  const st = $('#stamp'); if (st) st.textContent = 'Waiting for your read-only GitHub key';
+  const st = $('#stamp'); if (st) st.textContent = 'Waiting for your fine-grained GitHub key';
   const v = $('#view');
   v.innerHTML = `<div class="band live-key"><form id="liveKeyForm" class="live-card" autocomplete="off">
     <p class="eyebrow">WhySteps · Private workspace</p>
     <h1>Connect your Command Center</h1>
     <p class="install"><b>On iPhone, install first</b><br>In Safari, tap Share → Add to Home Screen. Enable Open as Web App if shown. Tap Add, then open WhySteps from your Home Screen.</p>
-    <p>Use a read-only GitHub key once on your own device. This app remembers the key and last saved records here until you disconnect or clear storage. Renew the key when it expires.</p>
+    <p>Use a fine-grained GitHub key once on your own device. Allow Issues read and write to send replies. This app stores the key and saved records in this browser on this device until you disconnect or clear storage. Renew the key when it expires.</p>
     ${msg ? `<p class="live-err" role="alert">${esc(msg)}</p>` : ''}
-    <label for="liveKey">Read-only key</label>
+    <label for="liveKey">GitHub key</label>
     <input id="liveKey" type="password" spellcheck="false" autocapitalize="off" placeholder="github_pat_…" required>
     <p><button class="primary" type="submit">Save and open</button></p>
     <details><summary>How to make the key (about 2 minutes)</summary><ol>
-      <li>Open <a href="https://github.com/settings/personal-access-tokens/new?name=WhySteps%20Reader&amp;contents=read" target="_blank" rel="noopener">GitHub’s fine-grained key setup</a>.</li>
-      <li>Name: <em>Command Center (read only)</em>. Choose an expiration date.</li>
+      <li>Open <a href="https://github.com/settings/personal-access-tokens/new?name=WhySteps%20Desk&amp;contents=read&amp;issues=write" target="_blank" rel="noopener">GitHub’s fine-grained key setup</a>.</li>
+      <li>Name: <em>Command Center</em>. Choose an expiration date.</li>
       <li>Repository access: <strong>Only select repositories</strong> → <strong>H2ONLB/whysteps</strong>.</li>
-      <li>Permissions: <strong>Contents → Read-only</strong> (Metadata read-only is added by itself). Nothing else.</li>
+      <li>Permissions: <strong>Contents → Read-only</strong> and <strong>Issues → Read and write</strong> for direct sending. Leave all other optional permissions off.</li>
       <li>Copy the key and paste it here. Don't paste it anywhere else.</li></ol></details>
   </form></div>`;
   $('#liveKeyForm').addEventListener('submit', async e => {
@@ -125,7 +125,7 @@ function receive(next) {
   L.pending = next; applyWhenFree();
 }
 const busy = () => { const a = document.activeElement, sh = $('#sheet');
-  return (sh && !sh.hidden) || document.body.classList.contains('site-open') || (a && /^(input|textarea|select)$/i.test(a.tagName) && a.id !== 'liveKey') || (a && a.isContentEditable); };
+  return !!$('#reviewPost') || (sh && !sh.hidden) || document.body.classList.contains('site-open') || (a && /^(input|textarea|select)$/i.test(a.tagName) && a.id !== 'liveKey') || (a && a.isContentEditable); };
 function applyWhenFree() {
   clearTimeout(L.busyT);
   if (!L.pending) return;
@@ -209,7 +209,7 @@ function load(src, module) { return new Promise(res => { const s = document.crea
 async function boot() {
   if (L.booted) return; L.booted = true;
   window.WS_SNAPSHOT = JSON.parse(JSON.stringify(L.data)); // app.js gets its own copy, so L.data stays as it was
-  for (const f of ['characters.js', 'campus.js', 'app.js']) await load(f);
+  for (const f of ['send.js', 'characters.js', 'campus.js', 'app.js']) await load(f);
   load('hq3d.js', true); load('campus3d.js', true);
   paint(); feedDraw(false);
 }
@@ -218,6 +218,7 @@ function schedule() { clearTimeout(L.timer); if (document.hidden) return; L.time
 function forgetConnection() {
   // Keep unrelated preferences and unsent drafts, but remove private live data.
   for (const k of [K.key, K.cache, K.feed, unreadKey, 'wscc-live-feed-seen']) del(k);
+  for(const name of Object.keys(localStorage))if(name.startsWith('wscc-delivery-'))del(name);
   location.reload();
 }
 window.WSLive = { paint, check };

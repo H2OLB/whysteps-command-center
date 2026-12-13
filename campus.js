@@ -143,13 +143,12 @@ function cxScheduleHTML() {
     return `<li class="${miss ? 'late' : ''}">${CH.svg(CH.robot(cxAIKey(t.ai)), 26)}<span><strong>${esc(t.ai)}</strong> · next turn ${next ? `<strong>${esc(cxWhen(next))}</strong>` : 'not set'}${t.status === 'confirmed' ? '' : ' <em>(planned, not yet set)</em>'}<br><small>${plural(q.length, 'job')} in line${blocked ? ` · ${blocked} waiting for you` : ''} · every 3 hours at :${String(t.minute).padStart(2, '0')}${miss ? ` · <b>⚠ missed its ${esc(cxWhen(miss))} turn</b>` : ''}</small></span></li>`; }).join('')}</ul>
     <p class="small muted">Each AI does one job per turn. Press a job, then <strong>▶ Start now</strong>, to put it first in line.</p></section>`;
 }
-function cxStartNow(id) {
+async function cxStartNow(id) {
   const j = cxJobs().find(x => x.id === id); if (!j) return;
   const codex = j.owner === 'ChatGPT' ? `\n\n@codex please start this job now in H2ONLB/whysteps: read CLAUDE.md, take job "${j.id}" from docs/launch-jobs.json, work on a branch chatgpt/${j.id} and open a pull request.` : '';
   const title = `[Push] ${j.title} (job ${j.id})`;
   const b = `<!-- whysteps-command-center/1 -->\n**To:** ${j.owner}\n**From:** Hiba (founder)\n**Project / feature:** Start now: job ${j.id}\n\nHiba pressed ▶ Start now in the Command Center. Make this job your next turn: "${j.title}" (docs/launch-jobs.json, id ${j.id}). Close this Issue when the job has moved on.${codex}`;
-  sendOut({ kind: 'push', key: 'push-' + j.id, title, body: b, labels: 'push,command-center' },
-    () => { openGH(newIssueURL(title, b, 'push,command-center')); toast('▶ GitHub opened. Press the green Submit there: the job then goes first in line.'); });
+  if(!await sendOut({ kind: 'push', key: 'push-' + j.id, title, body: b, labels: 'push,command-center' }))return;
 }
 
 /* ---------------------------------------------------------------- a job's story (Hiba, 27 Nov 2026, #167): its past, from the
@@ -238,7 +237,7 @@ const CX_ORDER = { done: 0, moving: 1, 'sent-back': 2, 'not-started': 3 };
 function phoneBoard(){
  const owners=[...new Set(cxJobs().map(j=>j.owner))];
  return `<section class="phonejobs"><h2>My desk & Kanban</h2>
- <p class="small">Open a job to read the latest note. Visual reviews go to Manus first. Records here are read-only. Replies open GitHub for confirmation.</p>
+ <p class="small">Open a job to read the latest note. Visual reviews go to Manus first. Review replies here and tap Send now to confirm.</p>
  <div class="pick"><select aria-label="Queue" id="pq"><option value="launch">Launch jobs</option><option value="me">Needs my attention</option><option value="visual">Manus review</option><option value="hold">On hold</option><option value="all">All jobs</option></select>
  <select aria-label="Assigned to" id="po"><option value="">All owners</option>${owners.map(o=>`<option>${esc(o)}</option>`).join('')}</select>
  <input type="search" placeholder="Search jobs" aria-label="Search jobs" id="ps"></div>
@@ -325,7 +324,7 @@ function cxLastExchange(project) {
 }
 function cxTalkHTML(key, choices, project, fixedTo) {
   const to = CX.to[key] || choices[0], ex = cxLastExchange(project), sent = CX.sent[key];
-  const ans = sent ? `<p class="cx-sent">${K.DB ? '📮 Your message is in your box. Press 🚀 Send all when you are ready; the answer shows here after the office refreshes.' : '🚀 GitHub opened with your message. Press the green Submit there; the answer shows here after the office refreshes.'}</p>` : '';
+  const ans = sent ? `<p class="cx-sent">${K.DB ? '📮 Your message is in your box. Press 🚀 Send all when you are ready; the answer shows here after the office refreshes.' : 'Sent. Replies appear after the next refresh.'}</p>` : '';
   const last = ex ? `<div class="cx-exchange"><p class="small muted">You asked ${fmt(ex.t.createdAt)} ${src(ex.t.url)}</p><p class="cx-q">${esc((ex.t.text || '').slice(0, 400))}</p>
       ${ex.replies.length ? ex.replies.slice(-3).map(c => { const who = (c.from.match(/Claude Hiba|Claude Onsi|ChatGPT/) || ['AI'])[0];
         return `<div class="cx-a">${CH.svg(CH.robot(cxAIKey(who)), 26)}<p><strong>${esc(cxShortAI(who))}:</strong> ${esc((c.text || '').replace(/\s+/g, ' ').slice(0, 600))}</p></div>`; }).join('')
@@ -338,16 +337,16 @@ function cxTalkHTML(key, choices, project, fixedTo) {
     <div class="cx-answer" aria-live="polite">${ans}${last}</div>
   </section>`;
 }
-function cxSend(btn) {
+async function cxSend(btn) {
   const key = btn.dataset.cxsend, project = btn.dataset.cxproject, ta = document.getElementById('cxt-' + key), text = ta ? ta.value.trim() : '';
   if (!text) { toast('Write something first.'); ta && ta.focus(); return; }
   if (SECRET.test(text)) { toast('That looks like a password or key. Never put it on GitHub.'); return; }
   const box = btn.closest('[data-cxtalkbox]'), choice = box.querySelector('[data-cxto][aria-checked="true"]'), chosen = choice ? choice.dataset.cxto : (box.querySelector('p strong') || {}).textContent;
   const to = btn.dataset.cxai || CX_TALK_TO[chosen] || chosen;
   const b = body({ to, project, text }), title = 'Talk: ' + text.replace(/\s+/g, ' ').slice(0, 60);
-  sendOut({ kind: 'message', title, body: b, labels: 'command-center' }, () => { openGH(newIssueURL(title, b, 'command-center')); toast('🚀 GitHub opened with your message. It is posted only when you press the green Submit there.'); });
+  if(!await sendOut({ kind: 'message', title, body: b, labels: 'command-center' }))return;
   ta.value = ''; CX.sent[key] = true;
-  const a = box.querySelector('.cx-answer'); if (a) a.innerHTML = `<p class="cx-sent">${K.DB ? '📮 Your message is in your box. Press 🚀 Send all when you are ready; the answer shows here after the office refreshes.' : '🚀 GitHub opened with your message. Press the green Submit there; the answer shows here after the office refreshes.'}</p>`;
+  const a = box.querySelector('.cx-answer'); if (a) a.innerHTML = `<p class="cx-sent">${K.DB ? '📮 Your message is in your box. Press 🚀 Send all when you are ready; the answer shows here after the office refreshes.' : 'Sent. Replies appear after the next refresh.'}</p>`;
 }
 
 /* ---------------------------------------------------------------- meeting room: one row each, one box */
@@ -707,7 +706,7 @@ function cxCoffeeAct(a) {
   if (a === 'clink') { KC.say.hiba = 'Cheers!'; KC.say.kamel = 'To the launch!'; }
   if (a === 'again') { KC.stage = 'choose'; KC.sips = 0; }
 }
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const t = e.target.closest('[data-cxseat],[data-cxdish],[data-cxlu],[data-cxdrink],[data-cxco],[data-cxbreak]'); if (!t) return;
   if (t.dataset.cxbreak) return K.goBreak && K.goBreak(t.dataset.cxbreak);
   if (!t.closest('.cx-break')) return;
@@ -722,7 +721,7 @@ document.addEventListener('click', e => {
 });
 
 /* ---------------------------------------------------------------- clicks for the campus screens */
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const t = e.target.closest('[data-cxjob],[data-cxall],[data-cxask],[data-cxto],[data-cxsend],[data-cxdoor],[data-cxlook],[data-cxstart]'); if (!t) return;
   if (t.dataset.cxstart) return cxStartNow(t.dataset.cxstart);
   if (t.dataset.cxjob) return cxJobSheet(t.dataset.cxjob);
@@ -733,8 +732,8 @@ document.addEventListener('click', e => {
   if (t.dataset.cxlook) { const [id, v] = t.dataset.cxlook.split(':'), j = cxJobs().find(x => x.id === id); if (!j) return;
     const text = v === 'ok' ? `✅ Looks right: "${j.title}" is approved at the Studio. Move it on to the next building.` : `😡 Not right: redo "${j.title}" 100%, then bring new before and after pictures.`;
     const b = body({ to: j.owner, project: 'Studio: ' + j.title, text }), title = (v === 'ok' ? 'Studio ✅ ' : 'Studio 😡 ') + j.title;
-    sendOut({ kind: 'message', title, body: b, labels: v === 'ok' ? 'command-center' : 'command-center,not-done-properly' }, () => { openGH(newIssueURL(title, b, v === 'ok' ? 'command-center' : 'command-center,not-done-properly')); toast('🚀 GitHub opened with your answer. Press the green Submit there.'); });
-    const box = t.closest('.cx-look'); if (box) box.innerHTML = `<p class="cx-sent">${v === 'ok' ? '✅ Thank you! Your answer is in your 📮 box: the job moves on once it reaches GitHub.' : '😡 Sent back. Your answer is in your 📮 box; Claude Onsi redoes it.'}</p>`; return; }
+    if(!await sendOut({ kind: 'message', title, body: b, labels: v === 'ok' ? 'command-center' : 'command-center,not-done-properly' }))return;
+    const box = t.closest('.cx-look'); if(box)box.textContent='Reply sent.'; return; }
   if (t.hasAttribute('data-cxdoor')) { CX.door = t.dataset.cxdoor || null; const y = scrollY; cxBuilding('school'); scrollTo(0, y); }
 });
 return { renderWork, renderCampus, cxOfficeJobs, cxMeetingHTML };

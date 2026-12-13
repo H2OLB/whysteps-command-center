@@ -62,3 +62,12 @@ body:has(#sheet:not([hidden])) .live-feed { display: none; }
 @media(display-mode:standalone){.install{display:none}}
 @media(max-width:600px){.live-key{padding:12px}.live-card{padding:18px}.live-card .install{font-size:15px}}
 .top [hidden]{display:none!important}body:has(#liveKeyForm) :is(#refreshBtn,footer,.tabs){display:none}#offlineNote{background:#fff0d6;color:#573915;padding:12px;border-radius:14px}
+#reviewPost{box-sizing:border-box;width:min(92vw,520px);max-height:88dvh;overflow:auto;background:var(--paper);color:var(--ink);padding:20px;border:1px solid var(--line);border-radius:20px;overflow-wrap:anywhere}
+#reviewPost::backdrop{background:rgba(9,32,37,.65)}
+#reviewPost h2{font-size:22px;margin:0}
+#reviewPost pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;background:#79959719;padding:12px;border-radius:12px;max-height:32dvh;overflow:auto}
+#reviewPost [role=status]{font-weight:650}
+#reviewPost summary{cursor:pointer;padding:10px 0}
+#reviewPost .row{margin-top:12px;display:flex;gap:10px}
+#reviewPost button{flex:1;min-height:46px}
+#reviewPost button[hidden]{display:none}
