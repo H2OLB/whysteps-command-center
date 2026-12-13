@@ -159,6 +159,28 @@ function controls(){
  host.hidden=false;
  const result=host.querySelector('[role=status]');
  const repo='https://api.github.com/repos/H2ONLB/whysteps/';
+ const refresh=$('#fullRefresh'),message=$('#reportResult');
+ refresh.onclick=async e=>{
+   if(!e.isTrusted||refresh.disabled||!confirm('Request a full report from main? This may use GitHub Actions minutes and interrupt a running report.'))return;
+   refresh.disabled=true;
+   const previous=L.data.generated.at;
+   message.textContent='Requesting a report…';
+   try{
+     const r=await fetch(repo+'actions/workflows/command-center-data.yml/dispatches',{
+       method:'POST',body:JSON.stringify({ref:'main'}),headers:{Authorization:'Bearer '+get(K.key),'Content-Type':'application/json'},
+       redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
+     if(!r.ok){message.textContent='GitHub declined the request ('+r.status+'). Check Actions write permission.';refresh.disabled=false;return}
+     message.textContent='Requested. Updates appear automatically. The date stays the same if nothing changed.';
+     for(let n=0;n<10&&!stopped;n++){
+       await pause(30000);
+       if(stopped)return;
+       if(!document.hidden&&n%2===0)await check();
+       if(L.data.generated.at!==previous){message.textContent='New report loaded.';break}
+       if(n===9)message.textContent='No newer report loaded yet. Check Actions for the run result.';
+     }
+   }catch{message.textContent='Request status unknown. Check Actions before trying again.'}
+   refresh.disabled=false;
+ };
  const tasks='https://api.github.com/agents/repos/H2ONLB/whysteps/tasks';
  const request=(url,method='GET')=>fetch(url,{method,headers:{Authorization:'Bearer '+get(K.key),'X-GitHub-Api-Version':'2026-03-10'},redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
  const eligible=x=>Number.isSafeInteger(x.id)&&x.status==='completed'&&x.conclusion==='failure'&&
@@ -243,8 +265,10 @@ function paint() {
   const last = L.data && L.data.generated && L.data.generated.at;
   const status=$('#jobCheck');
   if(status)status.textContent=L.checking?'Checking jobs on GitHub…':L.pending?'New data ready · Finish editing to update':L.ok&&L.jobsAt?'Jobs checked on GitHub · '+snapshotTime(L.jobsAt)+' Beirut':'Saved jobs · Live check unavailable';
-  if (L.checking) el.textContent='Checking GitHub…'+(last?' · Board '+snapshotTime(last):'');
-  else if (L.ok) el.innerHTML = `<span class="live-dot" aria-hidden="true"></span><strong>Checked ${hm(L.checked)}</strong><br>Snapshot ${snapshotTime(last)} Beirut${L.pending?' · Update waiting while you edit':''}`;
+  const report=$('#reportDate');
+  if(report)report.textContent='Full report last changed · '+snapshotTime(last)+' Beirut';
+  if (L.checking) el.textContent='Checking GitHub…';
+  else if (L.ok) el.innerHTML = `<span class="live-dot" aria-hidden="true"></span><strong>${L.jobsAt?"Jobs checked":"Saved jobs"}</strong><br>${L.jobsAt?snapshotTime(L.jobsAt)+" Beirut":"Live check unavailable"}${L.pending?' · Update waiting while you edit':''}`;
   else el.innerHTML = `<span class="live-dot off" aria-hidden="true"></span><strong>Offline:</strong> showing data from ${snapshotTime(last)}. ${esc(L.why)} <button type="button" class="live-link" data-live="retry">Try again</button>${/key/i.test(L.why) ? ' <button type="button" class="live-link" data-live="change">Change key</button>' : ''}`;
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -326,7 +350,7 @@ async function recentWork(){
   const partial=results.some(r=>r.status==='rejected');
   const list=box.querySelector('div');
   list.replaceChildren();
-  box.querySelector('summary').textContent=(rows.length?'Latest GitHub activity since board update':'GitHub activity check')+(partial?' · Incomplete':'');
+  box.querySelector('summary').textContent=(rows.length?'GitHub activity since the full report':'GitHub activity check')+(partial?' · Incomplete':'');
   if(partial)list.textContent='Some activity could not be checked. Will retry automatically.';
   for(const row of rows){
     const p=document.createElement('p');
