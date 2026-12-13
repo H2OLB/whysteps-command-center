@@ -238,7 +238,7 @@ function phoneBoard(){
  const owners=[...new Set(cxJobs().map(j=>j.owner))];
  return `<section class="phonejobs"><h2>My desk & Kanban</h2>
  <p class="small">Open a job to read the latest note. Visual reviews go to Manus first. Review replies here and tap Send now to confirm.</p>
- <div class="pick"><select aria-label="Queue" id="pq"><option value="launch">Launch jobs</option><option value="me">Needs my attention</option><option value="visual">Manus review</option><option value="hold">On hold</option><option value="all">All jobs</option></select>
+ <div class="pick"><select aria-label="Queue" id="pq"><option value="launch">Launch jobs</option><option value="me">Needs my attention</option><option value="visual">Manus review</option><option value="hold">On hold</option><option value="all">All jobs (${cxJobs().length})</option></select>
  <select aria-label="Assigned to" id="po"><option value="">All owners</option>${owners.map(o=>`<option>${esc(o)}</option>`).join('')}</select>
  <input type="search" placeholder="Search jobs" aria-label="Search jobs" id="ps"></div>
  <div id="pboard">${phoneRows(cxLaunch())}</div></section>`;
@@ -265,13 +265,15 @@ document.addEventListener('input',e=>{
 });
 
 function renderWork() {
+  queueMicrotask(()=>window.WSLive?.paint());
   const L = cxLaunch().slice().sort((a, b) => CX_ORDER[a.status] - CX_ORDER[b.status]), after = cxJobs().filter(j => j.forLaunch === false);
   const show = CX.allJobs ? L : [...L.filter(j => j.status !== 'done').slice(0, 9)];
   const doneN = L.filter(j => j.status === 'done').length;
   const src0 = window.WS_SNAPSHOT.jobs && window.WS_SNAPSHOT.jobs.source;
   view.innerHTML = `<div class="band cx-work">
-    <p class="eyebrow">Work · from GitHub ${fmt(S.generated.at)}</p>
+    <p class="eyebrow"><span id="jobCheck">Checking jobs on GitHub…</span></p>
     <h1>Road to launch</h1>
+    <p class="small">${cxJobs().length} total jobs · ${L.length} for launch · ${after.length} other jobs</p>
     <p id="offlineNote" role="status" ${navigator.onLine?"hidden":""}>Offline · Showing saved records. Reconnect to refresh.</p>
     ${L.length ? cxLaunchBar() + phoneBoard() + cxScheduleHTML() : '<div class="empty">The job list (docs/launch-jobs.json) is not in this snapshot yet. Refresh the office after it is merged.</div>'}
     ${L.length ? cxFlatMap() : ''}

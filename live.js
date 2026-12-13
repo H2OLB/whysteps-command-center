@@ -241,8 +241,10 @@ const L = { data: null, etag: null, checked: null, ok: false, why: '', pending: 
 function paint() {
   const el = $('#liveStamp') || $('#stamp'); if (!el) return;
   const last = L.data && L.data.generated && L.data.generated.at;
+  const status=$('#jobCheck');
+  if(status)status.textContent=L.checking?'Checking jobs on GitHub…':L.pending?'New data ready · Finish editing to update':L.ok&&L.jobsAt?'Jobs checked on GitHub · '+snapshotTime(L.jobsAt)+' Beirut':'Saved jobs · Live check unavailable';
   if (L.checking) el.textContent='Checking GitHub…'+(last?' · Board '+snapshotTime(last):'');
-  else if (L.ok) el.innerHTML = `<span class="live-dot" aria-hidden="true"></span><strong>Checked ${hm(L.checked)}</strong><br>Board ${snapshotTime(last)} Beirut${L.pending?' · Update waiting while you edit':''}`;
+  else if (L.ok) el.innerHTML = `<span class="live-dot" aria-hidden="true"></span><strong>Checked ${hm(L.checked)}</strong><br>Snapshot ${snapshotTime(last)} Beirut${L.pending?' · Update waiting while you edit':''}`;
   else el.innerHTML = `<span class="live-dot off" aria-hidden="true"></span><strong>Offline:</strong> showing data from ${snapshotTime(last)}. ${esc(L.why)} <button type="button" class="live-link" data-live="retry">Try again</button>${/key/i.test(L.why) ? ' <button type="button" class="live-link" data-live="change">Change key</button>' : ''}`;
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -292,7 +294,7 @@ function check(first) {
       L.checking=true;
       if(L.booted)paint();
       const box=$('#recentWork');
-      if(box)box.hidden=true;
+      if(box&&!L.ok)box.hidden=true;
       try { outcome=await checkOnce(first); }
       finally { L.checking=false;if(L.booted)paint(); }
       if(L.ok&&!repeat&&!stopped)await recentWork();
@@ -319,7 +321,7 @@ async function recentWork(){
         (i===2?'Main':'Coordination')+' · '+x.commit.message.split('\n')[0]
     })).filter(x=>Date.parse(x.time)>Date.parse(at));
   }));
-  if(stopped||repeat||at!==L.data?.generated?.at)return;
+  if(stopped||repeat)return;
   const rows=results.flatMap(x=>x.value||[]).sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
   const partial=results.some(r=>r.status==='rejected');
   const list=box.querySelector('div');
@@ -331,7 +333,26 @@ async function recentWork(){
     p.textContent=snapshotTime(row.time)+' · '+row.label;
     list.append(p);
   }
+  let preview=$('#workPreview');
+  if(!preview){
+    preview=document.createElement('div');preview.id='workPreview';box.before(preview);
+  }
+  preview.hidden=!rows.length;
+  preview.textContent=rows.length?'Latest activity · '+snapshotTime(rows[0].time)+' Beirut — '+rows[0].label.slice(0,155):'';
   box.hidden=!partial&&!rows.length;
+}
+async function directJobs(base,key){
+  L.jobsAt=null;
+  try{
+    const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/contents/docs/launch-jobs.json?ref=main',{
+      headers:{Accept:'application/vnd.github.raw+json',Authorization:'Bearer '+key},
+      redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(9000)});
+    if(!r.ok)return base;
+    const file=await r.json();
+    if(file.schema!=='whysteps-launch-jobs/1'||!Array.isArray(file.jobs)||!file.jobs.every(j=>j.id&&typeof j.title==='string'&&j.status))return base;
+    L.jobsAt=new Date().toISOString();
+    return {...base,jobs:{...file,history:base.jobs?.history||{},source:'https://github.com/H2ONLB/whysteps/blob/main/docs/launch-jobs.json'}};
+  }catch{return base}
 }
 async function checkOnce(first) {
   const key = get(K.key); if (!key) { keyForm(); return 'key'; }
@@ -347,22 +368,30 @@ async function checkOnce(first) {
     catch (e) { if (tries < 2) { await pause(3000); continue; } return fail('The download from GitHub was cut off twice (weak connection?). It tries again within a minute.'); }
   }
   L.checked = new Date().toISOString();
-  if (r.status === 304) { const was = L.ok; L.ok = true; L.why = ''; paint(); if (!was) feedDraw(false); return 'same'; }
+  if (r.status === 304) {
+    const base=L.pending||L.data;
+    const fresh=await directJobs(base,key);
+    if(JSON.stringify(fresh.jobs?.jobs)!==JSON.stringify(base.jobs?.jobs)){
+      await saveValue(K.cache,JSON.stringify({etag:L.etag,data:fresh})).catch(()=>{});
+      receive(fresh);
+    }
+    const was = L.ok; L.ok = true; L.why = ''; paint(); if (!was) feedDraw(false); return 'same'; }
   if (r.status === 401) return fail('GitHub did not accept your key (it may have expired).', 'key');
   if (r.status === 403 || r.status === 429) return fail(r.headers.get('x-ratelimit-remaining') === '0' ? 'GitHub asked us to wait a few minutes (too many checks).' : 'GitHub refused the key: it may not have Contents read access to H2ONLB/whysteps.', 'key');
   if (r.status === 404) return fail('GitHub found no live data yet, or the key cannot see H2ONLB/whysteps (it needs Contents: Read-only on that repository).', 'key');
   if (!r.ok) return fail(`GitHub answered with an error (${r.status}).`);
+  next=await directJobs(next,key);
   L.etag = r.headers.get('ETag'); L.ok = true; L.why = '';
   await saveValue(K.cache, JSON.stringify({ etag: L.etag, data: next })).catch(()=>{});
   receive(next); feedDraw(false);
   return 'new';
 }
-function fail(why, kind) { L.ok = false; L.why = why; L.checked = new Date().toISOString(); paint(); feedDraw(false); return kind || 'off'; }
+function fail(why, kind) { for(const id of ['#recentWork','#workPreview'])if($(id))$(id).hidden=true; L.ok = false; L.why = why; L.checked = new Date().toISOString(); paint(); feedDraw(false); return kind || 'off'; }
 
 /* ------------------------------------------------------------ new data */
 function receive(next) {
   if (!L.booted) { L.data = next; boot(); return; }
-  if (L.data && L.data.generated && next.generated && next.generated.at === L.data.generated.at) { paint(); return; }
+  if (L.data && L.data.generated && next.generated && next.generated.at === L.data.generated.at && JSON.stringify(next.jobs?.jobs)===JSON.stringify(L.data.jobs?.jobs)) { L.pending=null;paint(); return; }
   L.pending = next; applyWhenFree();
 }
 const busy = () => { const a = document.activeElement, sh = $('#sheet');

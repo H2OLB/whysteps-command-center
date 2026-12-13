@@ -87,3 +87,4 @@ body:has(#sheet:not([hidden])) .live-feed { display: none; }
 #teamUpdates details[open]{padding-bottom:16px}
 #teamUpdates strong{display:block;margin-top:16px}
 #recentWork {overflow-wrap:anywhere} #recentWork p {border-top:1px solid #8884;padding-top:.6rem}
+#workPreview{background:#e6f4f0;color:#194642;border-radius:14px;padding:12px 16px;overflow-wrap:anywhere;font-size:.94rem} #recentWork.band{padding:10px 15px;margin:4px 0 10px}
