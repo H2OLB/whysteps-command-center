@@ -259,7 +259,7 @@ function phoneRows(jobs){
  }).join('')}</div></details>`).join('');
 }
 document.addEventListener('input',e=>{
- if(!e.target.closest('.phonejobs'))return;
+ if(!e.target.matches('#pq,#po,#ps'))return;
  const val=id=>document.getElementById(id).value,q=val('pq'),o=val('po'),s=val('ps').trim().toLowerCase();
  document.getElementById('pboard').innerHTML=phoneRows(cxJobs().filter(j=>(!o||j.owner===o)&&j.title.toLowerCase().includes(s)&&({all:true,launch:j.forLaunch!==false,visual:visual(j),me:attention(j),hold:j.hold&&j.status!=='done'})[q]));
 });

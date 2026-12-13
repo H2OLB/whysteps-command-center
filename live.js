@@ -101,6 +101,59 @@ window.deskPreferences={
  read:k=>k!=='live-key'?get('wscc-'+k):null,
  write:(k,v)=>{if(k!=='live-key')set('wscc-'+k,v)}
 };
+function teamRoom(){
+ const root='https://api.github.com/repos/H2ONLB/whysteps/issues';
+ const read=async path=>{
+  const r=await fetch(root+path,{headers:{Authorization:'Bearer '+get(K.key)},redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(18000)});
+  if(!r.ok)throw Error();
+  return r.json();
+ };
+ document.addEventListener('click',async e=>{
+  const button=e.target.closest('[data-roomcheck]');
+  const panel=document.querySelector('#teamUpdates');
+  if(!button||!panel||!e.isTrusted)return;
+  const n=Number(button.dataset.roomcheck);
+  button.disabled=true;
+  const dest=n?button.nextElementSibling:panel;
+  dest.textContent='Checking GitHub…';
+  try{
+   if(!n){
+    const records=await read('?state=all&sort=updated&direction=desc&per_page=60');
+    const issues=records.filter(x=>!x.pull_request&&(x.labels.some(l=>l.name==='command-center')||x.body?.includes('whysteps-command-center/1')));
+    dest.replaceChildren();
+    if(!issues.length)dest.textContent='No recent team messages found. Earlier threads are listed below.';
+    for(const item of issues){
+     const row=document.createElement('details'),summary=document.createElement('summary'),initial=document.createElement('p'),check=document.createElement('button'),replies=document.createElement('div');
+     summary.textContent='#'+item.number+' · '+item.title+' · '+item.comments+' replies';
+     initial.textContent=(item.body||'').replace(/<!--[^]*?-->/g,'').trim();
+     check.type='button';check.className='ghost';check.dataset.roomcheck=item.number;check.textContent='Check replies';
+     row.append(summary,initial,check,replies);dest.append(row);
+    }
+   }else if(Number.isSafeInteger(n)&&n>0){
+    const rows=await read('/'+n+'/comments?per_page=100&sort=created&direction=desc');
+    dest.replaceChildren();
+    if(!rows.length)dest.textContent='No replies yet.';
+    for(const row of rows){
+     const title=document.createElement('strong'),note=document.createElement('p');
+     title.textContent=row.user.login+' · '+new Date(row.created_at).toLocaleString();
+     note.textContent=row.body.replace(/<!--[^]*?-->/g,'').trim();
+     dest.append(title,note);
+    }
+    const reply=document.createElement('textarea'),send=document.createElement('button');
+    reply.placeholder='Reply to everyone on #'+n;reply.setAttribute('aria-label',reply.placeholder);
+    send.className='primary';send.type='button';send.textContent='Review reply';
+    send.onclick=async()=>{
+     if(!reply.value.trim())return reply.focus();
+     const body='<!-- whysteps-command-center/1 -->\n**To:** Claude Hiba, Claude Onsi, ChatGPT, Manus AI\n**From:** Hiba (founder)\n**Reply-to:** #'+n+'\n\n'+reply.value.trim();
+     if(await window.reviewPost({issue:n,body,title:'Reply to the four workspaces',labels:''})){reply.value='';send.textContent='Sent · check replies to refresh';}
+    };
+    dest.append(reply,send);
+   }
+  }catch{dest.textContent='Unable to read messages. Check connectivity and Issues permission.'}
+  finally{button.disabled=false}
+ });
+}
+
 function controls(){
  const host=document.getElementById('manage');
  host.hidden=false;
@@ -319,7 +372,7 @@ async function boot() {
   if (L.booted) return; L.booted = true;
   window.WS_SNAPSHOT = JSON.parse(JSON.stringify(L.data)); // app.js gets its own copy, so L.data stays as it was
   for (const f of ['send.js', 'characters.js', 'campus.js', 'app.js']) await load(f);
-  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();
+  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();teamRoom();
   load('hq3d.js', true); load('campus3d.js', true);
   paint(); feedDraw(false);
 }

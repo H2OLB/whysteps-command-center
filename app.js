@@ -1592,7 +1592,7 @@ const store = { get(k, d) { try { return JSON.parse(window.deskPreferences.read(
   set(k, v) { try { window.deskPreferences.write(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
 const SECRET = /(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-ant-|sk-[A-Za-z0-9]{20,}|password\s*[:=]|AKIA[0-9A-Z]{16})/i;
 function body(m) {
-  const to = m.to === 'All three' ? 'Claude Hiba, Claude Onsi, ChatGPT' : m.to;
+  const to = m.to === 'All four' ? 'Claude Hiba, Claude Onsi, ChatGPT, Manus AI' : m.to === 'All three' ? 'Claude Hiba, Claude Onsi, ChatGPT' : m.to;
   return ['<!-- whysteps-command-center/1 -->', `**To:** ${to}`, `**From:** ${m.from || 'Hiba (founder)'}`,
     m.project ? `**Project / feature:** ${m.project}` : '', m.roles ? `**Roles:** ${m.roles}` : '',
     m.decisionId ? `**Decision-ID:** ${m.decisionId}` : '', m.choice ? `**Choice:** ${m.choice}` : '',
@@ -1801,7 +1801,7 @@ function workspaceCards() {
       <div class="row"><button class="ghost" type="button" data-inbox="${esc(w.id)}">Messages for ${esc(w.id)}</button><button class="ghost" type="button" data-compose="${esc(w.id)}">Write to ${esc(w.id)}</button></div></div>`;
   }).join('');
 }
-const msgDraft = store.get('message-draft', { to: 'All three', from: 'Hiba (founder)', subject: '', project: '', roles: '', links: '', text: '', thread: '' });
+const msgDraft = store.get('message-draft', { to: 'All four', from: 'Hiba (founder)', subject: '', project: '', roles: '', links: '', text: '', thread: '' });
 let lastTest = store.get('connection-test', null);
 function threadRow(t) {
   const last = [t, ...t.comments].slice(-1)[0];
@@ -1820,7 +1820,7 @@ function threadDrawer(n) {
     <div class="row"><a class="primary" href="${esc(t.url)}#new_comment_field" target="_blank" rel="noopener">Reply on GitHub</a><button class="ghost" type="button" data-replyhere="${t.n}">Write a reply here</button></div>`);
 }
 function composeHTML() {
-  const d = msgDraft, rs = ['Claude Hiba', 'Claude Onsi', 'ChatGPT', 'All three'];
+  const d = msgDraft, rs = ['All four','Claude Hiba','Claude Onsi','ChatGPT','Manus AI','All three'];
   const roleNums = (d.roles.match(/\d+/g) || []).map(Number);
   const badRoles = roleNums.filter(n => n < 1 || n > 116);
   const secret = SECRET.test(d.text + d.subject + d.links);
@@ -1843,16 +1843,21 @@ function renderMessages() {
   const f = st.inbox || 'all';
   const list = THREADS.filter(t => f === 'all' || t.to.includes(f));
   const read = S.issues || {};
-  view.innerHTML = `<div class="band"><h1>Team Messages: ${plural(THREADS.length, 'thread')} on GitHub</h1>
+  view.innerHTML = `<div class="band"><h1>Team messages</h1>
+    <p>Choose <b>All four</b> to address Claude Hiba, Claude Onsi, ChatGPT and Manus in one private thread. All three excludes Manus. Posting records a request. Each workspace must pick it up separately. Manus requires manual approval before work starts.</p>
+    <div id="composeWrap">${composeHTML()}</div>
+    <section class="phonejobs"><h2>Project discussions</h2>
+    <button type="button" class="primary" data-roomcheck="">Refresh recent threads</button>
+    <div id="teamUpdates" aria-live="polite"></div></section>
     <div class="callout"><strong>${esc(S.comms?.boundary?.text?.split('. ')[0] || 'A GitHub issue is not a live AI chat')}.</strong> Messages are GitHub Issues and comments. Replies appear only after an account is opened and asked to read and answer. ${src(S.comms?.boundary?.url, 'Instructions')}
       <p class="small">${read.read ? `Last refreshed from GitHub: <strong>${fmt(read.readAt)}</strong> (a real read by Claude; not live).` : `<strong>GitHub Issues could not be read</strong> when this snapshot was built: ${esc(read.error || 'unknown error')}.`} <button class="ghost" type="button" data-refresh>Refresh now</button></p></div>
-    <h2>Three AI workspaces</h2><div class="who">${workspaceCards()}</div>
+    <h2>Workspace details</h2><div class="card"><h3>Manus AI</h3><p>Design and marketing · Manual only</p><button class="ghost" data-compose="Manus AI">Write to Manus AI</button></div><div class="who">${workspaceCards()}</div>
     <div class="msg-grid section">
       <div><h2>Threads</h2>
         <div class="seg" role="group" aria-label="Show threads for">${[['all', 'Everyone'], ...WORKSPACES.map(w => [w.id, w.id])].map(([k, l]) => `<button type="button" data-inbox="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div>
         ${list.length ? `<ul class="list section">${list.map(threadRow).join('')}</ul>` : '<div class="empty section">No threads for this recipient on GitHub yet.</div>'}
       </div>
-      <div id="composeWrap">${composeHTML()}</div>
+
     </div>
     <h2 class="section">Connection test</h2>
     <div class="card"><p>Checks, from this page in your browser, whether it can reach GitHub directly. It reads one harmless Issue (the test thread). It never uses a password or key.</p>
@@ -2123,6 +2128,9 @@ ${body}`, 'Request for Claude');
     if (t.id === 'm-claude') return copy(`Please post this to GitHub in H2ONLB/whysteps (internal/command-center/README.md, "Posting messages"). ${m.t ? `Add it as a comment on Issue #${m.t.n}.` : `Open a new Issue titled "${m.title}" with the label command-center.`} Post the text exactly as written below, then tell me the link.\n\n${m.b}`, 'Request for Claude');
     if (SECRET.test(m.b)) { toast('That looks like a password or key. Never put it on GitHub.'); return; }
     if(!await sendOut({ kind: 'message', title: m.t ? '' : m.title, body: m.b, labels: 'command-center', issue: m.t ? m.t.n : null }))return;
+    const status=document.querySelector('#compose .state');
+    if(status)status.textContent='Sent. Refresh recent threads below to check replies.';
+    return;
 
 
   }

@@ -77,3 +77,12 @@ body:has(#sheet:not([hidden])) .live-feed { display: none; }
 #manage .card{margin:8px 0}
 #manage textarea{width:100%;display:block;font:inherit;font-size:16px;margin:10px 0;padding:10px}
 #storageAlert{padding:14px;color:#702e06;background:#ffedd6}
+#composeWrap .seg{display:flex;flex-wrap:wrap}
+#composeWrap .seg button{min-height:44px;flex:1 0 auto}
+#composeWrap :is(select,input,textarea),#teamUpdates textarea{font-size:16px;max-width:100%;min-width:0}
+#composeWrap fieldset{min-width:0}
+#teamUpdates{overflow-wrap:anywhere}
+#teamUpdates p{white-space:pre-wrap;max-height:40vh;overflow:auto}
+#teamUpdates textarea{display:block;width:100%;min-height:90px;padding:12px;margin:12px 0}
+#teamUpdates details[open]{padding-bottom:16px}
+#teamUpdates strong{display:block;margin-top:16px}
