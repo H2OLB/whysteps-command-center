@@ -1753,7 +1753,7 @@ function renderDecisions() {
   const groups = {};
   all.filter(p => st.dtab === 'waiting' ? stateOf(p.id).k !== 'git' : false).forEach(p => (groups[p.kind] = groups[p.kind] || []).push(p));
   const approved = [...S.decisions.approved.map(a => ({ ...a, where: 'Review brief v2' })), ...recorded.map(e => ({ title: (all.find(p => p.id === e.id) || {}).title || e.id, text: `${e.choice}${e.comment ? ' · ' + e.comment : ''}`, date: e.decidedAt, by: e.statedBy || e.githubAuthor, url: e.url, where: 'GitHub Issue #' + e.issue }))];
-  view.innerHTML = `<div class="band"><h1>Decisions: ${pendingCount()} waiting for Hiba</h1>${outboxBarHTML()}
+  view.innerHTML = `<div class="band"><h1>Formal decisions · ${pendingCount()} waiting</h1><p><a href="#work">Open My desk for job requests, holds and team follow-up</a></p>${outboxBarHTML()}
     <p class="lede">Only items recorded in GitHub are listed, and nothing counts as decided until your answer is on GitHub. Founder decisions are kept apart from #101's technical readiness, which is advisory.</p>
     <div class="callout teal"><h3>How recording works</h3>
       <p class="small">Choose or write your answer, review it, then tap Send now. Wait for a receipt before closing.</p></div>

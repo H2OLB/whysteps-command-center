@@ -89,60 +89,73 @@ function cxDots(j) {
   const r = cxRoute(j), i = j.status === 'done' ? r.length : j.status === 'not-started' ? -1 : r.indexOf(cxAt(j));
   return `<ol class="cx-dots" aria-label="Steps">${r.map((k, n) => `<li class="${n < i ? 'ok' : n === i ? (j.status === 'sent-back' ? 'back' : 'now') : ''}"><span aria-hidden="true"></span>${esc(CX_STEP[k] || cxStop(k).name)}</li>`).join('')}<li class="${j.status === 'done' ? 'ok' : ''}"><span aria-hidden="true"></span>You</li></ol>`;
 }
-/* ---------------------------------------------------------------- the work plan (Hiba, 26 Nov 2026: "I need something to
-   press to tell the AI to start, or an indication of when the work will start"). Each AI works at fixed turns
-   (docs/work-schedule.json, in the snapshot as S.schedule) and takes one job per turn, in the same order its scheduled
-   task uses: jobs Hiba pressed "Start now" on first, then moving or sent-back jobs, then not started. So every job
-   shows who starts it and when, a job waiting on Hiba says so, and an AI that missed its turn is flagged in red. */
-const cxTurnsOf = who => ((S.schedule && S.schedule.turns) || []).find(t => t.ai === who);
-const cxBeirut = d => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Beirut', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value])); return [+p.hour, +p.minute]; };
-function cxSlots(who, n, back) { // the next n turn times (or, with back, the most recent past ones)
-  const t = cxTurnsOf(who); if (!t) return [];
-  const out = [], from = new Date(t.from || 0), step = 60e3, now = Date.now();
-  let m = Math.floor(now / step) * step;
-  for (let i = 0; i < 60 * 24 * 8 && out.length < n; i++, m += back ? -step : step) {
-    const d = new Date(m); if (d < from) { if (back) break; else continue; }
-    const [h, mi] = cxBeirut(d); if (mi === t.minute && t.hours.includes(h)) out.push(d);
-  }
-  return out;
+// Job ownership, calendar plans and GitHub evidence are different records.
+const cxTurnsOf = who => (S.schedule?.turns||[]).find(t=>(t.name||t.ai)===who);
+function cxSlots(who,n){
+ const t=cxTurnsOf(who);
+ if(t?.status!=='confirmed'||!Array.isArray(t.hours))return [];
+ const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Beirut',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const out=[];
+ for(let m=Math.ceil(Date.now()/60000),i=0;i<2880&&out.length<n;i++){
+  const d=new Date((m+i)*60000),[h,min]=fmt.format(d).split(':').map(Number);
+  if(d>=new Date(t.from||0)&&t.hours.includes(h)&&min===t.minute)out.push(d);
+ }
+ return out;
+}
+function cxAnswer(j){
+ if(!j.reason&&!j.now)return;
+ const ids=(j.links||[]).map(u=>u.match(/\/issues\/(\d+)/)?.[1]).filter(Boolean);
+ const refs=[...(j.reason||'').matchAll(/#(\d+)/g)].map(m=>m[1]);
+ return THREADS.find(t=>(refs.includes(String(t.n))||(!refs.length&&ids.length===1&&ids.includes(String(t.n))))&&/^\[Question\]/i.test(t.title)&&t.state==='closed'&&t.comments?.some(c=>/Hiba (?:has )?(?:already )?answered/i.test(c.text)));
+}
+function cxBucket(j){
+ if(j.status==='done')return 'done';
+ if(j.hold)return 'hold';
+ if(visual(j))return 'visual';
+ if(/waiting for (your decision|Hiba to)|ready for Hiba|waits only for Hiba|founder approval|requires? Hiba.s approval/i.test([j.now,j.reason].join(' ')))
+  return cxAnswer(j)?'answered':'me';
+ return 'queue';
+}
+const cxLabels={me:'Needs my review',hold:'On hold',visual:'Visual review path',answered:'Answered · team follow-up',queue:'Other open work'};
+function cxFilters(jobs,owner=''){
+ return Object.entries(cxLabels).map(([k,label])=>{
+  const n=jobs.filter(j=>cxBucket(j)===k).length;
+  return n?'<button class="ghost" data-bucket="'+k+'" data-owner="'+esc(owner)+'">'+n+' · '+label+'</button>':'';
+ }).join('');
+}
+function cxDesk(){
+ return '<section class="cx-filters"><strong>Job requests · all WhySteps jobs</strong><div>'+cxFilters(cxJobs())+'</div><p class="small">Holds and answered questions do not require another answer. <a href="#decisions">Formal decisions ('+pendingCount()+')</a> and Studio proposals are tracked separately.</p></section>';
+}
+function cxScheduleHTML(){
+ const jobs=cxJobs().filter(j=>j.status!=='done');
+ const owners=[...new Set([...jobs.map(j=>j.owner),...(S.schedule?.turns||[]).map(t=>t.name||t.ai)])];
+ const cards=owners.map(owner=>{
+  const t=cxTurnsOf(owner),mine=jobs.filter(j=>j.owner===owner),launch=mine.filter(j=>j.forLaunch!==false);
+  const slots=(t?.hours||[]).map(h=>String(h).padStart(2,'0')+':'+String(t.minute).padStart(2,'0')).join(' · ');
+  return '<li><div><strong>'+esc(owner)+'</strong><p>'+launch.length+' open for launch · '+(mine.length-launch.length)+' other open</p><div class="cx-filters">'+cxFilters(mine,owner)+'</div><small>'+(!slots?'No calendar recorded':(t.status==='confirmed'?'Recorded hours':'Calendar hours · activation unverified')+' · '+esc(slots))+'</small></div></li>';
+ }).join('');
+ const recent=(S.activity||[]).filter(a=>/commit|review/i.test(a.kind)&&a.date).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).slice(0,6);
+ return '<section class="cx-sched"><h2>Team workload</h2><p>Tap a count to see its jobs. Hours are in Beirut. A plan does not confirm a run. Codex and ChatGPT share work, counted once by recorded owner.</p><ul>'+cards+'</ul><h3>Recent GitHub records</h3>'+recent.map(a=>'<p class="small">'+esc(fmt(a.date))+' · '+esc(a.title)+'</p>').join('')+'<p class="small">From the full report. Live agent status is unavailable. Missing activity does not prove a missed turn.</p></section>';
 }
 const cxWhen = d => { const today = new Date().toDateString() === d.toDateString(), tmr = new Date(Date.now() + 864e5).toDateString() === d.toDateString();
   const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Beirut', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
   return today ? `today ${hm}` : tmr ? `tomorrow ${hm}` : new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Beirut', weekday: 'short', day: 'numeric', month: 'short' }).format(d) + ' ' + hm; };
 const cxPushes = () => THREADS.filter(t => t.state === 'open' && /^\[Push\]/i.test(t.title || ''));
 const cxPushFor = j => cxPushes().find(t => new RegExp(`\\(job ${j.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`).test(t.title));
-const cxBlocked = j => !!j.hold || /waiting for your decision/i.test(j.now || '') ;
-function cxQueue(who) {
-  const L = cxJobs().filter(j => j.forLaunch !== false && j.status !== 'done' && j.owner === who && !cxBlocked(j));
-  const rank = j => cxPushFor(j) ? 0 : j.status === 'moving' || j.status === 'sent-back' ? 1 : 2;
-  return L.map((j, i) => [j, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
-}
+const cxBlocked = j => !['queue','done'].includes(cxBucket(j));
 function cxPlan(j) { // the plan stored on the job (plannedStart, due), from tools/plan_jobs.py
   if (j.status === 'done' || j.forLaunch === false) return null;
   if (cxBlocked(j)) return { blocked: true };
-  if (!j.plannedStart || !j.due) return null;
+  if (cxTurnsOf(j.owner)?.status!=='confirmed'||!j.plannedStart || !j.due) return null;
   const start = new Date(j.plannedStart), due = new Date(j.due);
   return { start, due, late: Date.now() > due, pushed: !!cxPushFor(j), planned: (cxTurnsOf(j.owner) || {}).status !== 'confirmed' };
 }
 const cxLate = j => { const p = cxPlan(j); return !!(p && p.late); };
-function cxMissed(who) { // the last turn ended over an hour ago and this AI left nothing on GitHub since
-  const t = cxTurnsOf(who); if (!t) return null;
-  const last = cxSlots(who, 1, true)[0]; if (!last || Date.now() - last < 3600e3) return null;
-  const key = cxAIKey(who), did = (S.activity || []).some(a => a.actor === key && a.date && new Date(a.date) >= last);
-  return did ? null : last;
-}
 const cxPlanLine = j => { const p = cxPlan(j); if (!p) return '';
-  if (p.blocked) return `<p class="cx-plan blocked">⏸ Waiting for your decision before it can start.</p>`;
+  if (p.blocked) return `<p class="cx-plan blocked">${esc(cxLabels[cxBucket(j)])}</p>`;
   const who = esc(cxShortAI(j.owner)), next = cxSlots(j.owner, 1)[0];
   return `<p class="cx-plan${p.late ? ' late' : ''}">${p.late ? `<strong>Late:</strong> it should have been finished by ${esc(cxWhen(p.due))}. ${who} must finish it or explain why. ` : ''}${p.pushed ? `▶ You pressed Start now: first in line${next ? ` at ${who}'s next turn, ${esc(cxWhen(next))}` : ''}. ` : ''}Plan: ${p.start > Date.now() ? (j.status === 'not-started' ? 'starts' : 'continues') : 'started'} <strong>${esc(cxWhen(p.start))}</strong> · finish by <strong>${esc(cxWhen(p.due))}</strong> · ${who}'s turns${p.planned ? ' (planned hours, not yet set in that account)' : ''}</p>`; };
-const cxStartBtn = j => j.hold || visual(j) || j.status === 'done' ? '' : cxPushFor(j) ? `<a class="ghost cx-start" href="${esc(cxPushFor(j).url)}" target="_blank" rel="noopener">▶ Start requested ↗</a>` : `<button class="primary cx-start" type="button" data-cxstart="${esc(j.id)}">▶ Start now</button>`;
-function cxScheduleHTML() {
-  const T = (S.schedule && S.schedule.turns) || []; if (!T.length) return '';
-  return `<section class="cx-sched" aria-label="When each AI works"><h2>Who works next</h2><ul>${T.map(t => {
-    const next = cxSlots(t.ai, 1)[0], miss = cxMissed(t.ai), q = cxQueue(t.ai), blocked = cxJobs().filter(j => j.owner === t.ai && j.forLaunch !== false && j.status !== 'done' && cxBlocked(j)).length;
-    return `<li class="${miss ? 'late' : ''}">${CH.svg(CH.robot(cxAIKey(t.ai)), 26)}<span><strong>${esc(t.ai)}</strong> · next turn ${next ? `<strong>${esc(cxWhen(next))}</strong>` : 'not set'}${t.status === 'confirmed' ? '' : ' <em>(planned, not yet set)</em>'}<br><small>${plural(q.length, 'job')} in line${blocked ? ` · ${blocked} waiting for you` : ''} · every 3 hours at :${String(t.minute).padStart(2, '0')}${miss ? ` · <b>⚠ missed its ${esc(cxWhen(miss))} turn</b>` : ''}</small></span></li>`; }).join('')}</ul>
-    <p class="small muted">Each AI does one job per turn. Press a job, then <strong>▶ Start now</strong>, to put it first in line.</p></section>`;
-}
+const cxStartBtn = j => cxBlocked(j) || j.status === 'done' ? '' : cxPushFor(j) ? `<a class="ghost cx-start" href="${esc(cxPushFor(j).url)}" target="_blank" rel="noopener">▶ Start requested ↗</a>` : `<button class="primary cx-start" type="button" data-cxstart="${esc(j.id)}">▶ Start now</button>`;
 async function cxStartNow(id) {
   const j = cxJobs().find(x => x.id === id); if (!j) return;
   const codex = j.owner === 'ChatGPT' ? `\n\n@codex please start this job now in H2ONLB/whysteps: read CLAUDE.md, take job "${j.id}" from docs/launch-jobs.json, work on a branch chatgpt/${j.id} and open a pull request.` : '';
@@ -168,7 +181,7 @@ function cxEventText(e, prev) {
 function cxLateBy(due) { const h = Math.round((Date.now() - due) / 36e5); return h < 1 ? 'less than an hour' : h < 48 ? plural(h, 'hour') : plural(Math.round(h / 24), 'day'); }
 function cxWaitsFor(j) {
   if (j.status === 'done') return '';
-  if (cxBlocked(j)) return 'your decision';
+  if (cxBlocked(j)) return cxLabels[cxBucket(j)];
   if (j.status === 'sent-back') return 'the fix you asked for';
   if (j.status === 'not-started') return cxPushFor(j) ? `${cxShortAI(j.owner)}'s next turn (you pressed Start now)` : `${cxShortAI(j.owner)} to start it`;
   const s = cxStop(cxAt(j)); return cxAt(j) === 'office' ? `${cxShortAI(j.owner)} to finish building it` : `the ${s.name}'s check: "${s.question}"`;
@@ -208,6 +221,7 @@ function cxJobCard(j, opts) {
     ${j.status !== 'done' ? `<p class="cx-at">Next stop: ${esc(cxNext(j))}</p>` : ''}
     ${j.now ? `<p class="cx-now small">${esc(j.now)}</p>` : ''}
     ${cxPlanLine(j)}
+    ${cxBucket(j)==='answered'?'<p>Recorded reply · '+esc(cxAnswer(j).comments.find(c=>/Hiba (?:has )?(?:already )?answered/i.test(c.text)).text)+'</p>':''}
     ${cxStartBtn(j)}
     ${cxDots(j)}
     ${cxStoryHTML(j)}
@@ -229,23 +243,42 @@ function cxLaunchBar() {
 }
 function cxRoadStop(j) {
   const [cls] = CX_LIGHT[j.status] || CX_LIGHT['not-started'];
-  const sub = j.status === 'done' ? 'Done' : j.status === 'sent-back' ? `Sent back by ${j.sentBackBy === 'Hiba' ? 'you' : j.sentBackBy || 'the team'}: ${j.reason || ''}` : j.status === 'moving' ? `${cxNowAt(j)} · ${cxShortAI(j.owner)}${(p => p && p.late ? ' · Late' : p && p.due ? ' · finish by ' + cxWhen(p.due) : '')(cxPlan(j))}` : `Not started · ${cxShortAI(j.owner)}${(p => p && p.late ? ' · Late' : p && p.start ? ' · starts ' + cxWhen(p.start) : p && p.blocked ? ' · waiting for you' : '')(cxPlan(j))}`;
+  const sub = j.status === 'done' ? 'Done' : j.status === 'sent-back' ? `Sent back by ${j.sentBackBy === 'Hiba' ? 'you' : j.sentBackBy || 'the team'}: ${j.reason || ''}` : j.status === 'moving' ? `${cxNowAt(j)} · ${cxShortAI(j.owner)}${(p => p && p.late ? ' · Late' : p && p.due ? ' · finish by ' + cxWhen(p.due) : '')(cxPlan(j))}` : `Not started · ${cxShortAI(j.owner)}${(p => p && p.late ? ' · Late' : p && p.start ? ' · starts ' + cxWhen(p.start) : p && p.blocked ? ' · '+cxLabels[cxBucket(j)] : '')(cxPlan(j))}`;
   return `<li class="cx-stop s-${cls}${cxLate(j) ? ' late' : ''}"><button type="button" class="cx-stop-b" data-cxjob="${esc(j.id)}"><span class="cx-circle" aria-hidden="true"></span><span><strong>${esc(j.title)}</strong><small>${esc(sub)}</small></span>
     <span class="cx-who">${CH.svg(CH.robot(cxAIKey(j.owner)), 26)}</span></button></li>`;
 }
 const CX_ORDER = { done: 0, moving: 1, 'sent-back': 2, 'not-started': 3 };
 function phoneBoard(){
  const owners=[...new Set(cxJobs().map(j=>j.owner))];
- return `<section class="phonejobs"><h2>My desk & Kanban</h2>
- <p class="small">Open a job to read the latest note. Visual reviews go to Manus first. Review replies here and tap Send now to confirm.</p>
- <div class="pick"><select aria-label="Queue" id="pq"><option value="launch">Launch jobs</option><option value="me">Needs my attention</option><option value="visual">Manus review</option><option value="hold">On hold</option><option value="all">All jobs (${cxJobs().length})</option></select>
+ return `<section class="phonejobs"><h2>My desk & Kanban</h2>${cxDesk()}
+ <p class="small">Open a job to read the latest note. Visuals go to Manus first. This filter does not mean Manus is running. Review replies here and tap Send now to confirm.</p>
+ <div class="pick"><select aria-label="Queue" id="pq"><option value="launch">Launch jobs</option><option value="me">Needs my attention</option><option value="visual">Manus review</option><option value="answered">Answered · team follow-up</option><option value="queue">Other open work</option><option value="hold">On hold</option><option value="all">All jobs (${cxJobs().length})</option></select>
  <select aria-label="Assigned to" id="po"><option value="">All owners</option>${owners.map(o=>`<option>${esc(o)}</option>`).join('')}</select>
  <input type="search" placeholder="Search jobs" aria-label="Search jobs" id="ps"></div>
  <div id="pboard">${phoneRows(cxLaunch())}</div></section>`;
 }
 function visual(j){return j.status!=='done'&&(j.at==='studio'||j.checks?.studio==='waiting'||/studio|visual|mockup/i.test(j.now||'')&&/waiting for|ready for|waits only/i.test(j.now||''))}
-function attention(j){return j.status!=='done'&&!j.hold&&!visual(j)&&/waiting for (your decision|Hiba to)|ready for Hiba|waits only for Hiba/i.test([j.now,j.reason].join(' '))}
-function phoneRows(jobs){
+function attention(j){return cxBucket(j)==='me'}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-bucket]');
+ if(!b)return;
+ const q=document.getElementById('pq');
+ if(!q){location.hash='work';return}
+ q.value=b.dataset.bucket;
+ document.getElementById('po').value=b.dataset.owner;
+ document.getElementById('ps').value='';
+ q.dispatchEvent(new Event('input',{bubbles:true}));
+ q.scrollIntoView({block:'center'});
+});
+function phoneRows(jobs,filter){
+ if(['me','hold','answered','visual','queue'].includes(filter)){
+  return '<p aria-live="polite">'+jobs.length+' matching jobs</p>'+jobs.map(j=>{
+   const answer=cxBucket(j)==='answered'?cxAnswer(j):null;
+   const note=answer?'#'+answer.n+' · '+answer.comments.find(c=>/Hiba (?:has )?(?:already )?answered/i.test(c.text)).text:j.reason||j.now||j.details||'Open for details';
+   return '<button class="jobline" data-cxjob="'+esc(j.id)+'"><strong>'+esc(j.title)+'</strong><small>'+esc(j.owner)+' · '+esc(cxLabels[cxBucket(j)])+'</small>'+esc(note.slice(0,320))+'</button>';
+  }).join('');
+ }
+
  const groups=new Map();
  const rules=[['Design & UX',/design|graphic|layout|visual/],['Security & privacy',/privacy|password|auth|sign-in|data-rights|terms/],['Parents & students',/parent|family|support/],['Testing & QA',/check|audit|review|evidence|browser/],['Launch readiness',/pilot|launch|demo-year/],['Engineering',/engine|adapter|binding|loader|manus|parser/],['Management',/decision|price|payment|office/]];
  for(const j of jobs){
@@ -255,13 +288,13 @@ function phoneRows(jobs){
  }
  return `<p aria-live="polite">${jobs.length} jobs · ${jobs.filter(attention).length} need attention · ${jobs.filter(j=>j.hold&&j.status!=='done').length} on hold</p>`+[...groups].map(([group,list])=>`<details><summary>${esc(group)} · ${list.filter(j=>j.status==='done').length}/${list.length} done</summary><div class="gridjobs">${Object.entries({'not-started':'Not started',moving:'In progress','sent-back':'Sent back',done:'Done'}).map(([k,label])=>{
   const rows=list.filter(j=>j.status===k);
-  return `<section><b>${label} · ${rows.length}</b>${rows.map(j=>`<button class="jobline" data-cxjob="${esc(j.id)}">${esc(j.title)}<small>${esc(j.owner)}${j.hold&&k!=='done'?' · On hold':visual(j)?' · Manus review':attention(j)?' · Needs attention':''}</small></button>`).join('')}</section>`;
+  return `<section><b>${label} · ${rows.length}</b>${rows.map(j=>`<button class="jobline" data-cxjob="${esc(j.id)}">${esc(j.title)}<small>${esc(j.owner)}${k==='done'?'':' · '+esc(cxLabels[cxBucket(j)])}</small></button>`).join('')}</section>`;
  }).join('')}</div></details>`).join('');
 }
 document.addEventListener('input',e=>{
  if(!e.target.matches('#pq,#po,#ps'))return;
  const val=id=>document.getElementById(id).value,q=val('pq'),o=val('po'),s=val('ps').trim().toLowerCase();
- document.getElementById('pboard').innerHTML=phoneRows(cxJobs().filter(j=>(!o||j.owner===o)&&j.title.toLowerCase().includes(s)&&({all:true,launch:j.forLaunch!==false,visual:visual(j),me:attention(j),hold:j.hold&&j.status!=='done'})[q]));
+ document.getElementById('pboard').innerHTML=phoneRows(cxJobs().filter(j=>(!o||j.owner===o)&&j.title.toLowerCase().includes(s)&&(q==='all'||(q==='launch'?j.forLaunch!==false:cxBucket(j)===q))),q);
 });
 
 function renderWork() {
@@ -297,7 +330,17 @@ function renderWork() {
 function cxJobSheet(id) {
   const j = cxJobs().find(x => x.id === id); if (!j) return;
   openSheet(`<p class="muted small">Job</p><h2 id="sheetTitle">${esc(j.title)}</h2>${cxJobCard(j)}
+    ${attention(j)?'<label>Instructions for the job owner<textarea id="jobInstruction" placeholder="What should happen next?"></textarea></label><button class="primary" id="jobReview">Review reply</button><p id="jobReceipt" role="status"></p>':''}
     <div class="row"><button class="ghost" type="button" data-cxask="${esc(j.owner)}">Ask ${esc(cxShortAI(j.owner))} a question</button></div>`);
+  const review=document.getElementById('jobReview');
+  if(review)review.onclick=async()=>{
+    const input=document.getElementById('jobInstruction');
+    if(!input.value.trim())return input.focus();
+    if(await window.reviewPost({title:'[Job reply] '+j.title,body:'<!-- whysteps-command-center/1 -->\n**To:** '+j.owner+'\n**Job:** '+j.id+'\n\n'+input.value.trim()+'\n\nPlease update the job record. No automatic launch or spending.',labels:''})){
+      review.disabled=true;
+      document.getElementById('jobReceipt').textContent='Sent to a private GitHub issue. Waiting for the job record to change.';
+    }
+  };
 }
 
 /* ---------------------------------------------------------------- office visits: one card per job */

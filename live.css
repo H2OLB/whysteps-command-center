@@ -96,3 +96,7 @@ body:has(#sheet:not([hidden])) .live-feed { display: none; }
 #studio :is(input,textarea){width:100%}
 #studio .paper{white-space:pre-wrap;max-height:44vh;overflow:auto;background:#eff6f4;padding:12px;border-radius:12px}
 #studio .ask{background:#fff3da;padding:10px;border-radius:10px}
+.cx-filters button[data-bucket]{white-space:normal;padding:9px;margin:4px 4px 4px 0;min-height:44px;font-size:14px}
+.cx-filters button[data-bucket=me]{background:#fff1cc;color:#673f12}
+.cx-sched li>div{min-width:0;overflow-wrap:anywhere}
+#pboard>.jobline{width:100%;overflow-wrap:anywhere;line-height:1.45;margin:6px 0;padding:12px}
