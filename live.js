@@ -21,7 +21,7 @@ const API = 'https://api.github.com/repos/H2ONLB/whysteps/contents/snapshot.json
 const API_GZ = API.replace('snapshot.json?', 'snapshot.json.gz?');
 let PACKED = typeof DecompressionStream === 'function';
 async function download(h) {
-  const packed = PACKED, r = await fetch(packed ? API_GZ : API, { headers: h, cache: 'no-store', redirect:'error', credentials:'omit' });
+  const packed = PACKED, r = await fetch(packed ? API_GZ : API, { signal:AbortSignal.timeout(20000), headers: h, cache: 'no-store', redirect:'error', credentials:'omit' });
   if (packed && r.status === 404) { PACKED = false; const h2 = { ...h }; delete h2['If-None-Match']; return download(h2); } // not made yet: plain file
   return { r, packed };
 }
@@ -241,7 +241,8 @@ const L = { data: null, etag: null, checked: null, ok: false, why: '', pending: 
 function paint() {
   const el = $('#liveStamp') || $('#stamp'); if (!el) return;
   const last = L.data && L.data.generated && L.data.generated.at;
-  if (L.ok) el.innerHTML = `<span class="live-dot" aria-hidden="true"></span><strong>Connected</strong> · snapshot ${snapshotTime(last)} Beirut<span class="ls-long"> · connection checked ${hm(L.checked)}</span>${L.pending ? ' · <em>new data waiting until you close this panel</em>' : ''}`;
+  if (L.checking) el.textContent='Checking GitHub…'+(last?' · Board '+snapshotTime(last):'');
+  else if (L.ok) el.innerHTML = `<span class="live-dot" aria-hidden="true"></span><strong>Checked ${hm(L.checked)}</strong><br>Board ${snapshotTime(last)} Beirut${L.pending?' · Update waiting while you edit':''}`;
   else el.innerHTML = `<span class="live-dot off" aria-hidden="true"></span><strong>Offline:</strong> showing data from ${snapshotTime(last)}. ${esc(L.why)} <button type="button" class="live-link" data-live="retry">Try again</button>${/key/i.test(L.why) ? ' <button type="button" class="live-link" data-live="change">Change key</button>' : ''}`;
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -282,9 +283,55 @@ function keyForm(msg) {
 /* ------------------------------------------------------------ reading GitHub */
 // Manual refresh, the timer and a returning tab must not race or apply older data.
 let inFlight = null;
+let repeat=false;
 function check(first) {
-  if (!inFlight) inFlight = checkOnce(first).finally(() => { inFlight = null; });
+  if (!inFlight) inFlight = (async()=>{
+    let outcome;
+    do {
+      repeat=false;
+      L.checking=true;
+      if(L.booted)paint();
+      const box=$('#recentWork');
+      if(box)box.hidden=true;
+      try { outcome=await checkOnce(first); }
+      finally { L.checking=false;if(L.booted)paint(); }
+      if(L.ok&&!repeat&&!stopped)await recentWork();
+    } while(repeat&&!document.hidden&&!stopped);
+    return outcome;
+  })().finally(()=>{inFlight=null});
   return inFlight;
+}
+async function recentWork(){
+  const box=$('#recentWork'), at=L.data?.generated?.at;
+  if(!box||!Date.parse(at))return;
+  const since=encodeURIComponent(at);
+  const paths=['issues?state=all&sort=updated&direction=desc&per_page=10&since='+since,
+    'issues/comments?sort=updated&direction=desc&per_page=10&since='+since,
+    ...['main','coordination'].map(branch=>'commits?sha='+branch+'&per_page=5&since='+since)];
+  const results=await Promise.allSettled(paths.map(async(path,i)=>{
+    const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/'+path,{
+      headers:{Authorization:'Bearer '+get(K.key)},cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});
+    if(!r.ok)throw Error();
+    return (await r.json()).map(x=>({
+      time:i<2?x.updated_at:x.commit.committer.date,
+      label:i===0?(x.pull_request?'PR':'Issue')+' #'+x.number+' · '+x.state+' · '+x.title:
+        i===1?'Reply on #'+x.issue_url.split('/').pop()+' · '+x.user.login+' · '+x.body.slice(0,350):
+        (i===2?'Main':'Coordination')+' · '+x.commit.message.split('\n')[0]
+    })).filter(x=>Date.parse(x.time)>Date.parse(at));
+  }));
+  if(stopped||repeat||at!==L.data?.generated?.at)return;
+  const rows=results.flatMap(x=>x.value||[]).sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
+  const partial=results.some(r=>r.status==='rejected');
+  const list=box.querySelector('div');
+  list.replaceChildren();
+  box.querySelector('summary').textContent=(rows.length?'Latest GitHub activity since board update':'GitHub activity check')+(partial?' · Incomplete':'');
+  if(partial)list.textContent='Some activity could not be checked. Will retry automatically.';
+  for(const row of rows){
+    const p=document.createElement('p');
+    p.textContent=snapshotTime(row.time)+' · '+row.label;
+    list.append(p);
+  }
+  box.hidden=!partial&&!rows.length;
 }
 async function checkOnce(first) {
   const key = get(K.key); if (!key) { keyForm(); return 'key'; }
@@ -323,7 +370,7 @@ const busy = () => { const a = document.activeElement, sh = $('#sheet');
 function applyWhenFree() {
   clearTimeout(L.busyT);
   if (!L.pending) return;
-  if (busy()) { paint(); L.busyT = setTimeout(applyWhenFree, 3000); return; }
+  if (!window.WSCC_APPLY || busy()) { paint(); L.busyT = setTimeout(applyWhenFree, 3000); return; }
   const prev = L.data, next = L.pending; L.pending = null;
   const ev = changes(prev, next); // compared first: app.js reuses the first data object when it swaps the new data in
   L.data = next;
@@ -379,7 +426,7 @@ function feedDraw(fresh) {
   const unseen = unreadCount(items);
   if (open) set(unreadKey, '0');
   box.classList.toggle('closed', !open);
-  box.innerHTML = `<button type="button" class="live-feed-h" data-live="feed" aria-expanded="${open}"><span class="live-dot${L.ok ? '' : ' off'}" aria-hidden="true"></span>${L.ok || !L.checked ? 'Just now' : `Offline · data from ${hm(L.data && L.data.generated && L.data.generated.at)}`}${open ? (items.length ? ` <span class="live-n">${items.length}</span>` : '') : (unseen ? ` <span class="live-n new">${unseen} new</span>` : '')}</button>
+  box.innerHTML = `<button type="button" class="live-feed-h" data-live="feed" aria-expanded="${open}"><span class="live-dot${L.ok ? '' : ' off'}" aria-hidden="true"></span>${L.ok || !L.checked ? 'Activity' : `Offline · data from ${hm(L.data && L.data.generated && L.data.generated.at)}`}${open ? (items.length ? ` <span class="live-n">${items.length}</span>` : '') : (unseen ? ` <span class="live-n new">${unseen} new</span>` : '')}</button>
     <div class="live-feed-b" ${open ? '' : 'hidden'}><ol aria-live="polite">${items.length ? items.map((x, i) => `<li${fresh && i === 0 ? ' class="new"' : ''}><time>${hm(x.at)}</time> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text.length > 140 ? x.text.slice(0, 138) + '…' : x.text)}</a></li>`).join('') : '<li class="muted">No recent changes recorded. New activity appears here after GitHub rebuilds the snapshot and this page checks it.</li>'}</ol>
     <p class="live-feed-f"><button type="button" class="live-link" data-live="check">Check now</button> · <button type="button" class="live-link" data-live="forget">Forget key</button></p></div>`;
 }
@@ -404,7 +451,7 @@ async function boot() {
   if (L.booted) return; L.booted = true;
   window.WS_SNAPSHOT = JSON.parse(JSON.stringify(L.data)); // app.js gets its own copy, so L.data stays as it was
   for (const f of ['send.js', 'characters.js', 'campus.js', 'app.js']) await load(f);
-  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();teamRoom();
+  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();teamRoom();applyWhenFree();
   load('hq3d.js', true); load('campus3d.js', true);
   paint(); feedDraw(false);
 }
@@ -428,12 +475,21 @@ document.addEventListener('click', async e => {
   if (a === 'forget') { if (confirm('Remove the key, saved records and drafts from this device?')) { forgetConnection(); } }
   if (a === 'feed') { set('wscc-live-feed-open', $('#liveFeed').classList.contains('closed') ? '1' : '0'); feedDraw(false); $('#liveFeed .live-feed-h')?.focus(); }
 });
-document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) { clearTimeout(L.timer); return; }
-  if (!get(K.key))return;
-  if (!L.checked || Date.now() - new Date(L.checked) > EVERY) await check();
-  schedule();
-});
+let resumeTimer;
+function resume(){
+  clearTimeout(resumeTimer);
+  clearTimeout(L.timer);
+  if(document.hidden||stopped||!get(K.key))return;
+  resumeTimer=setTimeout(()=>{
+    if(document.hidden||stopped)return;
+    if(inFlight)repeat=true;
+    check().then(schedule);
+  },100);
+}
+document.addEventListener('visibilitychange',resume);
+window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
+window.addEventListener('online',resume);
+window.addEventListener('focus',resume);
 // the panel or the typing that held new data back has finished
 document.addEventListener('focusout', () => { if (L.pending) setTimeout(applyWhenFree, 300); });
 
