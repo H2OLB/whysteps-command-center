@@ -111,7 +111,7 @@ const cxWhen = d => { const today = new Date().toDateString() === d.toDateString
   return today ? `today ${hm}` : tmr ? `tomorrow ${hm}` : new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Beirut', weekday: 'short', day: 'numeric', month: 'short' }).format(d) + ' ' + hm; };
 const cxPushes = () => THREADS.filter(t => t.state === 'open' && /^\[Push\]/i.test(t.title || ''));
 const cxPushFor = j => cxPushes().find(t => new RegExp(`\\(job ${j.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`).test(t.title));
-const cxBlocked = j => /waiting for your decision/i.test(j.now || '') ;
+const cxBlocked = j => !!j.hold || /waiting for your decision/i.test(j.now || '') ;
 function cxQueue(who) {
   const L = cxJobs().filter(j => j.forLaunch !== false && j.status !== 'done' && j.owner === who && !cxBlocked(j));
   const rank = j => cxPushFor(j) ? 0 : j.status === 'moving' || j.status === 'sent-back' ? 1 : 2;
@@ -135,7 +135,7 @@ const cxPlanLine = j => { const p = cxPlan(j); if (!p) return '';
   if (p.blocked) return `<p class="cx-plan blocked">⏸ Waiting for your decision before it can start.</p>`;
   const who = esc(cxShortAI(j.owner)), next = cxSlots(j.owner, 1)[0];
   return `<p class="cx-plan${p.late ? ' late' : ''}">${p.late ? `<strong>Late:</strong> it should have been finished by ${esc(cxWhen(p.due))}. ${who} must finish it or explain why. ` : ''}${p.pushed ? `▶ You pressed Start now: first in line${next ? ` at ${who}'s next turn, ${esc(cxWhen(next))}` : ''}. ` : ''}Plan: ${p.start > Date.now() ? (j.status === 'not-started' ? 'starts' : 'continues') : 'started'} <strong>${esc(cxWhen(p.start))}</strong> · finish by <strong>${esc(cxWhen(p.due))}</strong> · ${who}'s turns${p.planned ? ' (planned hours, not yet set in that account)' : ''}</p>`; };
-const cxStartBtn = j => j.status === 'done' ? '' : cxPushFor(j) ? `<a class="ghost cx-start" href="${esc(cxPushFor(j).url)}" target="_blank" rel="noopener">▶ Start requested ↗</a>` : `<button class="primary cx-start" type="button" data-cxstart="${esc(j.id)}">▶ Start now</button>`;
+const cxStartBtn = j => j.hold || visual(j) || j.status === 'done' ? '' : cxPushFor(j) ? `<a class="ghost cx-start" href="${esc(cxPushFor(j).url)}" target="_blank" rel="noopener">▶ Start requested ↗</a>` : `<button class="primary cx-start" type="button" data-cxstart="${esc(j.id)}">▶ Start now</button>`;
 function cxScheduleHTML() {
   const T = (S.schedule && S.schedule.turns) || []; if (!T.length) return '';
   return `<section class="cx-sched" aria-label="When each AI works"><h2>Who works next</h2><ul>${T.map(t => {
@@ -235,6 +235,36 @@ function cxRoadStop(j) {
     <span class="cx-who">${CH.svg(CH.robot(cxAIKey(j.owner)), 26)}</span></button></li>`;
 }
 const CX_ORDER = { done: 0, moving: 1, 'sent-back': 2, 'not-started': 3 };
+function phoneBoard(){
+ const owners=[...new Set(cxJobs().map(j=>j.owner))];
+ return `<section class="phonejobs"><h2>My desk & Kanban</h2>
+ <p class="small">Open a job to read the latest note. Visual reviews go to Manus first. Records here are read-only. Replies open GitHub for confirmation.</p>
+ <div class="pick"><select aria-label="Queue" id="pq"><option value="launch">Launch jobs</option><option value="me">Needs my attention</option><option value="visual">Manus review</option><option value="hold">On hold</option><option value="all">All jobs</option></select>
+ <select aria-label="Assigned to" id="po"><option value="">All owners</option>${owners.map(o=>`<option>${esc(o)}</option>`).join('')}</select>
+ <input type="search" placeholder="Search jobs" aria-label="Search jobs" id="ps"></div>
+ <div id="pboard">${phoneRows(cxLaunch())}</div></section>`;
+}
+function visual(j){return j.status!=='done'&&(j.at==='studio'||j.checks?.studio==='waiting'||/studio|visual|mockup/i.test(j.now||'')&&/waiting for|ready for|waits only/i.test(j.now||''))}
+function attention(j){return j.status!=='done'&&!j.hold&&!visual(j)&&/waiting for (your decision|Hiba to)|ready for Hiba|waits only for Hiba/i.test([j.now,j.reason].join(' '))}
+function phoneRows(jobs){
+ const groups=new Map();
+ const rules=[['Design & UX',/design|graphic|layout|visual/],['Security & privacy',/privacy|password|auth|sign-in|data-rights|terms/],['Parents & students',/parent|family|support/],['Testing & QA',/check|audit|review|evidence|browser/],['Launch readiness',/pilot|launch|demo-year/],['Engineering',/engine|adapter|binding|loader|manus|parser/],['Management',/decision|price|payment|office/]];
+ for(const j of jobs){
+  const group=j.category||rules.find(([,re])=>re.test(j.id))?.[0]||'Learning & other work';
+  if(!groups.has(group))groups.set(group,[]);
+  groups.get(group).push(j);
+ }
+ return `<p aria-live="polite">${jobs.length} jobs · ${jobs.filter(attention).length} need attention · ${jobs.filter(j=>j.hold&&j.status!=='done').length} on hold</p>`+[...groups].map(([group,list])=>`<details><summary>${esc(group)} · ${list.filter(j=>j.status==='done').length}/${list.length} done</summary><div class="gridjobs">${Object.entries({'not-started':'Not started',moving:'In progress','sent-back':'Sent back',done:'Done'}).map(([k,label])=>{
+  const rows=list.filter(j=>j.status===k);
+  return `<section><b>${label} · ${rows.length}</b>${rows.map(j=>`<button class="jobline" data-cxjob="${esc(j.id)}">${esc(j.title)}<small>${esc(j.owner)}${j.hold&&k!=='done'?' · On hold':visual(j)?' · Manus review':attention(j)?' · Needs attention':''}</small></button>`).join('')}</section>`;
+ }).join('')}</div></details>`).join('');
+}
+document.addEventListener('input',e=>{
+ if(!e.target.closest('.phonejobs'))return;
+ const val=id=>document.getElementById(id).value,q=val('pq'),o=val('po'),s=val('ps').trim().toLowerCase();
+ document.getElementById('pboard').innerHTML=phoneRows(cxJobs().filter(j=>(!o||j.owner===o)&&j.title.toLowerCase().includes(s)&&({all:true,launch:j.forLaunch!==false,visual:visual(j),me:attention(j),hold:j.hold&&j.status!=='done'})[q]));
+});
+
 function renderWork() {
   const L = cxLaunch().slice().sort((a, b) => CX_ORDER[a.status] - CX_ORDER[b.status]), after = cxJobs().filter(j => j.forLaunch === false);
   const show = CX.allJobs ? L : [...L.filter(j => j.status !== 'done').slice(0, 9)];
@@ -243,7 +273,8 @@ function renderWork() {
   view.innerHTML = `<div class="band cx-work">
     <p class="eyebrow">Work · from GitHub ${fmt(S.generated.at)}</p>
     <h1>Road to launch</h1>
-    ${L.length ? cxLaunchBar() + cxScheduleHTML() : '<div class="empty">The job list (docs/launch-jobs.json) is not in this snapshot yet. Refresh the office after it is merged.</div>'}
+    <p id="offlineNote" role="status" ${navigator.onLine?"hidden":""}>Offline · Showing saved records. Reconnect to refresh.</p>
+    ${L.length ? cxLaunchBar() + phoneBoard() + cxScheduleHTML() : '<div class="empty">The job list (docs/launch-jobs.json) is not in this snapshot yet. Refresh the office after it is merged.</div>'}
     ${L.length ? cxFlatMap() : ''}
     <nav class="cx-go" aria-label="Places">
       <a class="primary" href="#campus">🏫 Campus</a><a class="ghost" href="#now">🏢 Your 3D office</a><a class="ghost" href="#campus-meeting">🗣 Meeting room</a>

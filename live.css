@@ -44,3 +44,21 @@
 }
 /* hidden while a panel is open, so it never covers it */
 body:has(#sheet:not([hidden])) .live-feed { display: none; }
+.live-card{color:#173f46;overflow-wrap:anywhere}
+.live-card summary{cursor:pointer;font-weight:650}
+.live-card .install{background:#e4f5ee;border-radius:14px;padding:14px}
+.live-card input{background:white;color:#173f46}
+.live-card a{color:#17655c;text-decoration:underline}
+.live-card .primary{width:100%;min-height:48px}
+.phonejobs{margin:18px 0 26px}
+.phonejobs .pick{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.pick>*{flex:auto;min-width:0;max-width:100%;border-radius:12px;padding:10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);font-size:16px}
+.phonejobs summary{font-weight:700;cursor:pointer;padding:14px 4px}
+.phonejobs details{border-bottom:1px solid var(--line)}
+.phonejobs button.jobline{background:var(--paper);color:var(--ink);text-align:left;display:block;width:100%;white-space:normal;border:1px solid var(--line);border-radius:12px;font:inherit;font-weight:600;padding:13px;margin:6px 0}
+.phonejobs small{display:block;font-weight:400;margin-top:4px}
+.phonejobs .gridjobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px}
+.phonejobs .gridjobs section{background:#81989412;padding:10px;border-radius:12px}
+@media(display-mode:standalone){.install{display:none}}
+@media(max-width:600px){.live-key{padding:12px}.live-card{padding:18px}.live-card .install{font-size:15px}}
+.top [hidden]{display:none!important}body:has(#liveKeyForm) :is(#refreshBtn,footer,.tabs){display:none}#offlineNote{background:#fff0d6;color:#573915;padding:12px;border-radius:14px}

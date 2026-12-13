@@ -1,3 +1,6 @@
+window.WS_SITE=null;
+for(const event of ["online","offline"])window.addEventListener(event,()=>{const el=document.getElementById("offlineNote");if(el)el.hidden=navigator.onLine});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
 /* WhySteps Command Center, live version (Hiba's plan, 26 Nov 2026). Used only on the public GitHub Pages copy
    (H2ONLB/whysteps-command-center); the Claude Artifact copies keep data/snapshot.js and never load this file.
 
@@ -54,16 +57,17 @@ function keyForm(msg) {
   const st = $('#stamp'); if (st) st.textContent = 'Waiting for your read-only GitHub key';
   const v = $('#view');
   v.innerHTML = `<div class="band live-key"><form id="liveKeyForm" class="live-card" autocomplete="off">
-    <p class="eyebrow">Live Command Center</p>
-    <h1>Paste your read-only GitHub key</h1>
-    <p>The Command Center reads your private WhySteps records with a key that can only <strong>read</strong>, never change anything. It stays in this browser only. You can forget it any time.</p>
+    <p class="eyebrow">WhySteps · Private workspace</p>
+    <h1>Connect your Command Center</h1>
+    <p class="install"><b>On iPhone, install first</b><br>In Safari, tap Share → Add to Home Screen. Enable Open as Web App if shown. Tap Add, then open WhySteps from your Home Screen.</p>
+    <p>Use a read-only GitHub key once on your own device. This app remembers the key and last saved records here until you disconnect or clear storage. Renew the key when it expires.</p>
     ${msg ? `<p class="live-err" role="alert">${esc(msg)}</p>` : ''}
     <label for="liveKey">Read-only key</label>
     <input id="liveKey" type="password" spellcheck="false" autocapitalize="off" placeholder="github_pat_…" required>
     <p><button class="primary" type="submit">Save and open</button></p>
     <details><summary>How to make the key (about 2 minutes)</summary><ol>
-      <li>GitHub → your profile photo → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong> → <strong>Generate new token</strong>.</li>
-      <li>Name: <em>Command Center (read only)</em>. Expiry: 1 year.</li>
+      <li>Open <a href="https://github.com/settings/personal-access-tokens/new?name=WhySteps%20Reader&amp;contents=read" target="_blank" rel="noopener">GitHub’s fine-grained key setup</a>.</li>
+      <li>Name: <em>Command Center (read only)</em>. Choose an expiration date.</li>
       <li>Repository access: <strong>Only select repositories</strong> → <strong>H2ONLB/whysteps</strong>.</li>
       <li>Permissions: <strong>Contents → Read-only</strong> (Metadata read-only is added by itself). Nothing else.</li>
       <li>Copy the key and paste it here. Don't paste it anywhere else.</li></ol></details>
@@ -71,13 +75,14 @@ function keyForm(msg) {
   $('#liveKeyForm').addEventListener('submit', async e => {
     e.preventDefault(); const k = $('#liveKey').value.trim(); if (!k) return;
     const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Checking the key…';
-    set(K.key, k); const r = await check(true);
+    if(!set(K.key,k)){keyForm('Device storage is full. Clear some space and try again.');return}
+    const r = await check(true);
     if (r === 'key') { del(K.key); keyForm(L.why + ' Check the key and paste it again.'); }
     else if (!L.booted && L.data) boot();
     if (r !== 'key') schedule();
-    else if (!L.data) keyForm('The key was saved, but GitHub could not be reached: ' + L.why);
+    if (!L.data && r!=='key') keyForm('The key was saved, but GitHub could not be reached: ' + L.why);
   });
-  $('#liveKey').focus();
+
 }
 
 /* ------------------------------------------------------------ reading GitHub */
@@ -234,5 +239,6 @@ document.addEventListener('focusout', () => { if (L.pending) setTimeout(applyWhe
 
 try { const c = JSON.parse(get(K.cache)); if (c && c.data) { L.data = c.data; L.etag = c.etag; } } catch (e) { }
 if (!get(K.key)) { keyForm(); return; }
-check(true).then(r => { if (!L.booted && L.data) boot(); else if (!L.booted) keyForm(L.why); schedule(); });
+if(L.data){ L.why='Checking for changes…';boot(); }
+check(true).then(r => { if(r==='key'&&!L.booted){del(K.key);keyForm(L.why);return} if (!L.booted && L.data) boot(); else if (!L.booted) keyForm(L.why); schedule(); });
 })();
