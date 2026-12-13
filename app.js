@@ -388,7 +388,7 @@ function nowItems() {
       sub: t ? `${t.assigned ? 'Assigned to' : 'Being fixed by'} ${t.who} · ${rs.length ? plural(rs.length, 'expert') + ' involved' : 'no expert role named yet'}` : `Goes to ${df.who}${df.team ? ', lead of ' + df.team : ''}`,
       roles: rs, url: t ? t.url : d.url, task: `Fix ${d.id} (${d.title}). Evidence: ${d.evidence}` }; });
   const RANK = { "Hiba's decision": 0, 'Team decision to keep or overrule': 1, 'New rule': 2, 'Teaching rule (v1 wording)': 3 };
-  const y = S.decisions.pending.filter(p => p.kind in RANK && stateOf(p.id).k !== 'git').sort((a, b) => RANK[a.kind] - RANK[b.kind])
+  const y = S.decisions.pending.filter(p => !designFirst(p) && p.kind in RANK && stateOf(p.id).k !== 'git').sort((a, b) => RANK[a.kind] - RANK[b.kind])
     .map(p => { const real = (p.options && p.options.length) ? p.options : ['Approve'];
       return { id: p.id, cls: 'y', tag: p.kind === "Hiba's decision" ? 'Your decision' : p.kind, title: p.title, opts: [...real, ...(real.some(o => /^not yet$/i.test(o)) ? [] : ['Not yet'])], url: p.url, dec: true, fromAI: p.fromAI || null,
         bring: /^Teaching rule/.test(p.kind) ? 102 : null, multi: !!p.multi }; });
@@ -775,7 +775,9 @@ function postsBy(who) {
 }
 function aiStatus(w) {
   const N = nowItems(), tasks = [...N.u, ...N.a].filter(x => x.who === w.id), fixing = N.u.filter(x => x.who === w.id).length;
-  return { tasks, dot: fixing ? 'busy' : tasks.length ? 'wait' : 'idle', doing: fixing ? `Fixing ${plural(fixing, 'urgent problem')}` : tasks.length ? `${plural(tasks.length, 'task')} waiting for it` : 'Nothing waiting for it' };
+  const mine=officeOpen().filter(j=>j.owner===w.id);
+  return { tasks, dot: mine.some(attention)?'wait':mine.some(j=>j.hold)?'busy':'unknown', doing: mine.length+' open jobs · live status unverified' };
+
 }
 function doorSVG(inner, tint, badge) {
   return `<svg viewBox="0 0 120 150" class="door-svg" aria-hidden="true"><rect x="10" y="8" width="100" height="140" rx="6" fill="${tint}" stroke="#5F5E5A" stroke-width="2"/><rect x="18" y="16" width="84" height="132" rx="4" fill="light-dark(#FBFAF7,#22313A)" stroke="#888780"/>
@@ -785,7 +787,7 @@ function aiLabHTML() {
   if (st.aiRoom) { const w = WORKSPACES.find(x => x.key === st.aiRoom); if (w) return aiRoomHTML(w); }
   return roomShell('ai', 'A corridor with a room for each AI. The number on a door is how many jobs that AI still has to do: nothing here is a decision for you. Open a door to see the jobs, pass one on, or write to it.',
     `<div class="doors">${WORKSPACES.map(w => { const s = aiStatus(w), posts = postsBy(w.id);
-      return `<button class="door-btn" type="button" data-airoom="${w.key}" aria-label="Open ${esc(w.id)}'s room: ${esc(s.doing)}">${doorSVG(CH.robot(w.key), AI_TINT[w.key], s.tasks.length || '')}
+      return `<button class="door-btn" type="button" data-airoom="${w.key}" aria-label="Open ${esc(w.id)}'s room: ${esc(s.doing)}">${doorSVG(CH.robot(w.key), AI_TINT[w.key], officeOpen().filter(j=>j.owner===w.id).length || '')}
         <strong>${esc(w.id)}</strong><span class="small"><span class="dot d-${s.dot}"></span>${esc(s.doing)}</span>${posts[0] ? `<span class="small muted">Last note ${fmt(posts[0].c.createdAt)}</span>` : ''}</button>`; }).join('')}</div>`);
 }
 function aiRoomHTML(w) {
@@ -824,7 +826,7 @@ function deptGroups() {
 }
 const deptRoles = g => g.groups.flatMap(x => x.rs);
 const liveDefects = () => defects.filter(d => /^Issue/i.test(d.status || ''));
-function deptDecisions(g) { const rs = new Set(deptRoles(g)); return S.decisions.pending.filter(p => rs.has(BRINGS[p.id] || (g.id === 'lead' ? 101 : -1))); }
+function deptDecisions(g) { const rs = new Set(deptRoles(g)); return S.decisions.pending.filter(p => !designFirst(p) && rs.has(BRINGS[p.id] || (g.id === 'lead' ? 101 : -1))); }
 function expertsHallHTML() {
   if (st.deptRoom) { const g = deptGroups().find(x => x.id === st.deptRoom); if (g) return deptRoomHTML(g); }
   const live = liveDefects();
@@ -883,9 +885,9 @@ function hqData() {
   const hibaAt = brk ? brk.kind : room === 'experts' && st.deptRoom ? 'team:' + st.deptRoom : ['ai', 'meeting', 'board', 'coffee', 'lunch'].includes(room) ? room : 'desk';
   return { teams, ai, hibaAt, hibaSvg: CH.FOUNDER, robotSvg: Object.fromEntries(WORKSPACES.map(w => [w.key, CH.robot(w.key)])), visitor: hqVisitor(q[0]), line: q.slice(1, 4).map(hqVisitor), brk: brk ? brk.kind : null, wave: st.anim === 'wave', mail: DB ? outReady().length : 0,
     room: st.room || 'office', team: st.room === 'experts' ? st.deptRoom : null,
-    roomBadges: { office: q.length || '', ai: N.a.length || '', board: N.u.length || '' },
+    roomBadges: { office: pendingCount()+officeOpen().filter(attention).length || '', ai: officeOpen().length || '', board: N.u.length || '' },
     roomCols: { office: '#1d3b3a', ai: '#0F6E56', coffee: '#B5651D', meeting: '#33363d', board: '#185FA5' },
-    screen: { urgent: N.u.length, decisions: pendingCount(), waitingAI: N.a.length, website: (S.website && S.website.status) || '—', at: fmt(S.generated.at) } };
+    screen: { urgent: N.u.length, decisions: pendingCount()+officeOpen().filter(attention).length, waitingAI: officeOpen().length, website: (S.website && S.website.status) || '—', at: fmt(S.generated.at) } };
 }
 function hqBubble() {
   const q = officeQueue(), front = q[0], brk = onBreak(); if (brk || !front) return '';
@@ -898,7 +900,7 @@ function hqStamps() {
   const q = officeQueue(), front = q[0], brk = onBreak();
   if (brk) return `<div class="stamps"><p class="small muted">${esc(BREAKS[brk.kind])}: nobody comes upstairs until you are back.</p></div>`;
   const heldLine = heldHTML();
-  if (!front) return `<div class="stamps">${heldLine}<p class="small muted">Nobody is waiting at your desk. Every decision that is yours is recorded on GitHub or waiting for your Submit.</p></div>`;
+  if (!front) return `<div class="stamps">${heldLine}<p class="small muted">Open My desk for job requests, formal decisions and Studio proposals.</p></div>`;
   if (front.called) return `<div class="stamps one">${quickBox('call-' + front.n, 'All three', `Question for #${front.n} ${roleBy[front.n].title}`, '', `Ask #${front.n} anything`, 'What do you need from this expert? Claude answers as this role in its next session.')}
     <button class="stamp" type="button" data-dismisscall="${front.n}"><span>✓ Thanks, back to work</span></button></div>`;
   const site = front.id === 'site-link' ? `<a class="stamp rec" href="${esc(front.open)}" target="_blank" rel="noopener" data-direct="1"><span>1. Open the website ${icon('ext')}</span></a>` : '';
@@ -973,7 +975,9 @@ function hqPick(p) {
   if (p.role) return roleDrawer(p.role);
   if (p.mail) { const b = $('#outboxBar'); if (st.room !== 'office') { enterRoom('office'); } setTimeout(() => { const bb = $('#outboxBar'); if (bb) { bb.querySelector('details') && (bb.querySelector('details').open = true); bb.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 60); return; }
   if (p.team) { st.room = 'experts'; st.aiRoom = null; st.deptRoom = p.team; store.set('room', 'experts'); renderNow(); HQ.inst && HQ.inst.focus(p.team); return; }
-  if (p.ai) { st.room = 'ai'; st.deptRoom = null; st.aiRoom = p.ai; store.set('room', 'ai'); renderNow(); HQ.inst && HQ.inst.focus('ai'); return; }
+  if(p.room==='office')return officePanel('desk');
+  if(p.room==='ai')return officePanel('team');
+  if(p.ai)return officePanel('owner',WORKSPACES.find(w=>w.key===p.ai)?.id||p.ai);
   if (p.room) enterRoom(p.room);
 }
 function openSite() {
@@ -1521,11 +1525,81 @@ function officeHTML() {
       ${front && !brk ? whoIsWho() : ''}</div>
   </section>`;
 }
+function designFirst(p){
+ return /graphics audit|design-sizes|visual (audit|revision)|graphics review/i.test(p.title||'')&&!p.readyForFounder;
+}
+function officeJobs(){return S.jobs?.jobs||[]}
+function officeOpen(){return officeJobs().filter(j=>j.status!=='done')}
+function officeView(){
+ const jobs=officeOpen(),needs=jobs.filter(attention),holds=jobs.filter(j=>j.hold);
+ return `<section class="officeHub" aria-label="Office controls">
+ <div><button class="primary" data-hub="desk">My desk · ${needs.length} jobs · ${pendingCount()} decisions</button>
+ <button class="ghost" data-hub="team">AI lab · ${jobs.length} open</button>
+ <button class="ghost" data-hub="hold">Holds · ${holds.length}</button>
+ <button class="ghost" data-hub="design">Design · Manus</button>
+ <button class="ghost" data-hub="rooms">All rooms</button></div></section>`;
+}
+function officePanel(mode,owner){
+ const jobs=officeJobs(),open=officeOpen(),launch=jobs.filter(j=>j.forLaunch!==false);
+ const row=j=>`<button class="jobline" data-cxjob="${esc(j.id)}"><strong>${esc(attention(j)?jobGuide(j).title:j.title)}</strong><small>${esc(j.owner)} · ${esc(cxLabels[cxBucket(j)]||'Completed')}</small></button>`;
+ const rows=a=>a.map(row).join('')||'<p>No matching jobs.</p>';
+ const button=(id,label)=>`<button class="ghost" data-hub="${id}">${esc(label)}</button>`;
+ const studio=(id,label)=>`<button class="ghost" data-studiogo="${esc(id)}">${esc(label)}</button>`;
+ let title='',html='';
+ if(mode==='rooms'){
+  title='All rooms';
+  html=button('desk','My desk')+button('team','AI lab')+button('meeting','Meeting room')+button('design','Design Studio')+studio('Curriculum','Curriculum')+studio('Explore','Explore')+studio('Simulation Lab','Integrated Learning & Simulation Lab')+button('lab','Testing lab')+button('launch','Launch readiness')+button('finance','Finance')+button('changes','Recent changes');
+ }else if(mode==='desk'){
+  title='My decision desk';
+  html=`<h3>Jobs needing your review</h3>${rows(open.filter(attention))}<h3>Formal decisions · ${pendingCount()}</h3>${pendingList().filter(p=>stateOf(p.id).k!=='git').map(p=>`<button class="jobline" data-explain="${esc(p.id)}">${esc(p.title)}</button>`).join('')}<a class="ghost" href="#decisions">Review decisions</a>${studio('My desk',$('#studioBadge')?.textContent||'Studio decisions')}<h3>Urgent problems · ${openP0.length}</h3>${openP0.map(d=>'<p>'+esc(plainDefect(d))+'</p>').join('')}${button('hold','Existing holds')}${button('done','Completed work')}${button('changes','Recent changes')}`;
+ }else if(mode==='team'){
+  title='AI lab · '+open.length+' open jobs';
+  html='<p>Choose an owner to inspect work. Counts reflect the job register. Live sessions are unverified.</p>'+[...new Set(jobs.map(j=>j.owner))].map(o=>{
+   const a=open.filter(j=>j.owner===o);
+   return `<button class="jobline" data-teamowner="${esc(o)}"><strong>${esc(o)} · ${a.length} open</strong><small>${a.filter(attention).length} need you · ${a.filter(j=>j.hold).length} on hold</small></button>`;
+  }).join('')+button('design','Manus · manual review');
+ }else if(mode==='owner'){
+  title=owner;
+  const mine=jobs.filter(j=>j.owner===owner),w=WORKSPACES.find(w=>w.id===owner);
+  const last=activity.find(a=>a.actor===(w?.key||owner)&&a.date);
+  html='<p>Live activity unverified. '+(last?'Latest recorded activity · '+esc(fmt(last.date))+' · '+esc(last.title):'No attributed activity in this report.')+'</p>'+Object.entries(cxLabels).map(([k,label])=>{
+   const a=mine.filter(j=>cxBucket(j)===k);
+   return a.length?'<h3>'+esc(label)+' · '+a.length+'</h3>'+rows(a):'';
+  }).join('')+'<details><summary>Completed work</summary>'+rows(mine.filter(j=>j.status==='done'))+'</details>';
+ }else if(mode==='design'){
+  title='Design Studio · Manus';
+  html='<p>Manual backlog only. Review revised proposals in the Studio. No paid session starts here.</p>'+studio('Visual proposals','Revised proposals')+'<h3>Audits awaiting design review</h3>'+S.decisions.pending.filter(p=>designFirst(p)&&stateOf(p.id).k!=='git').map(p=>'<details><summary>'+esc(p.title)+'</summary><p>'+esc(p.explain||p.group||'Waiting for revised evidence.')+'</p></details>').join('')+'<h3>Visual review path</h3>'+rows(open.filter(j=>cxBucket(j)==='visual'));
+ }else if(mode==='finance'){
+  title='Finance';
+  html='<p>Live AI balances and spending are unavailable. Manus requires manual approval before each paid step.</p><p>'+esc(S.finance?.estimate?.text||'No estimate recorded.')+'</p>'+rows(open.filter(j=>/cost|billing|price|payment|budget/i.test(j.title)));
+ }else if(mode==='changes'){
+  title='Recent recorded changes';
+  html=activity.slice(0,12).map(a=>'<p>'+esc(fmt(a.date))+' · '+esc(a.title)+'</p>').join('');
+ }else if(mode==='meeting'){
+  closeSheet();enterRoom('meeting');return;
+ }else{
+  const a=mode==='launch'?launch:mode==='done'?jobs.filter(j=>j.status==='done'):open.filter(j=>mode==='hold'?j.hold:j.at==='lab'||j.status==='sent-back');
+  title=({launch:'Launch readiness',done:'Completed work',hold:'Existing holds',lab:'Testing lab'})[mode];
+  html=(mode==='launch'?'<p>'+launch.filter(j=>j.status==='done').length+' of '+launch.length+' done</p>':'')+rows(a);
+ }
+ openSheet(`<section class="officeHub"><h2 id="sheetTitle">${esc(title)}</h2>${mode==='rooms'?'':button('rooms','All rooms')}<div>${html}</div></section>`);
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-hub],[data-teamowner],[data-studiogo],.officeHub a');
+ if(!b)return;
+ if(b.tagName==='A'){closeSheet();return}
+ if(b.dataset.studiogo){
+  const v=$('#studioView');if(!v)return;
+  closeSheet();$('#studio').open=true;v.value=b.dataset.studiogo;v.dispatchEvent(new Event('change'));$('#studio').scrollIntoView({block:'start'});return;
+ }
+ officePanel(b.dataset.hub||'owner',b.dataset.teamowner);
+});
+
 function renderNow() {
   const N = nowItems(), f = st.nowF;
   const list = f === 'u' ? N.u : f === 'y' ? N.y : N.a;
   const w = S.website;
-  view.innerHTML = `<div class="band now">
+  view.innerHTML = `<div class="band now">${officeView()}
     ${hqOn() ? '' : `<p class="eyebrow">Founder workspace · from GitHub ${fmt(S.generated.at)}</p>
     ${st.office && (st.room || 'office') === 'office' ? '' : outboxBarHTML()}
     <div class="row" style="justify-content:space-between;align-items:flex-end"><h1>${st.office ? 'Your office' : 'What needs doing next'}</h1><button class="ghost" type="button" id="officeToggle" aria-pressed="${st.office}">${st.office ? 'List view' : 'Office view'}</button></div>`}
@@ -1538,7 +1612,7 @@ function renderNow() {
     <div class="nlist">${list.map(nowCard).join('') || '<div class="empty">Nothing in this list right now.</div>'}
       ${f === 'y' && N.rest > 0 ? `<a class="ncard n-more" href="#decisions"><h3>${N.rest} more rules and team choices wait for you</h3><p class="small muted">Teaching rules, new rules A–T and team decisions → Decisions</p></a>` : ''}</div>
     <div class="now-grid">
-      <section class="panel"><h2>The 3 AI right now</h2><p class="small muted">From their last recorded work on GitHub. They act only when you open them and ask.</p>${WORKSPACES.map(aiNow).join('')}</section>
+      <section class="panel"><h2>Recorded workspace activity</h2><p class="small muted">From their last recorded work on GitHub. Session status is unverified.</p>${WORKSPACES.map(aiNow).join('')}</section>
       ${w ? `<section class="panel site-mini"><h2>Customer website</h2><p><span class="pill ${w.status === 'Published' ? 'good' : /awaiting/i.test(w.status) ? 'bad' : ''}">${esc(w.status)}</span></p><p class="small muted">${esc(w.statusWhy || '')}</p>
         ${w.preview ? `<a class="primary wide" href="${esc(w.preview.url)}" target="_blank" rel="noopener">Open Latest WhySteps Website ${icon('ext')}</a>` : ''}<p class="small"><a href="#dashboard">Website details and project status →</a></p></section>` : ''}
     </div>
@@ -1718,7 +1792,7 @@ const newIssueURL = (title, b, labels) => `${GH}/issues/new?title=${encodeURICom
 let recorded = (S.decisions && S.decisions.recorded) || [];
 const inGit = id => recorded.filter(e => e.id === id).slice(-1)[0];
 const pendingList = () => [
-  ...S.decisions.pending,
+  ...S.decisions.pending.filter(p=>!designFirst(p)),
   ...(S.coordination.openDecisions || []).map(o => ({ id: 'open-' + o.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40), group: 'Open decisions listed in COORDINATION.md', kind: 'Open decision', title: o.text[0].toUpperCase() + o.text.slice(1), options: [], url: o.url }))
 ];
 const drafts = store.get('decision-drafts', {});
@@ -1957,7 +2031,7 @@ $('#refreshBtn').addEventListener('click', () => openSheet(`<h2 id="sheetTitle">
 /* From the campus breaks: open a break room in the 3D office (🌸 Thai massage, or the full coffee room). */
 function goBreak(d) { const prev = onBreak(); store.set('break', { kind: d, since: prev ? prev.since : new Date().toISOString() }); st.room = d === 'massage' ? 'spa' : d; store.set('room', st.room); st.office = true;
   toast(d === 'massage' ? '🌸 Thai massage: lie down and breathe. Nobody comes to your desk.' : BREAKS[d] + ': off to the coffee room. The team waits.'); if (location.hash === '#now') route(); else location.hash = 'now'; }
-const { renderWork, renderCampus, cxOfficeJobs, cxMeetingHTML } = window.WSCampus({ S, view, esc, icon, src, fmt, plural, CH, openSheet, toast, sendOut, body, openGH, newIssueURL, SECRET, THREADS, WORKSPACES, pendingList, stateOf, st, goBreak, get DB() { return DB; } });
+const { attention, cxBucket, cxLabels, jobGuide, renderWork, renderCampus, cxOfficeJobs, cxMeetingHTML } = window.WSCampus({ S, view, esc, icon, src, fmt, plural, CH, openSheet, toast, sendOut, body, openGH, newIssueURL, SECRET, THREADS, WORKSPACES, pendingList, pendingCount, stateOf, st, goBreak, get DB() { return DB; } });
 
 /* ------------------------------------------------------------ routing and events */
 const RENDER = { work: renderWork, campus: renderCampus, now: renderNow, messages: renderMessages, hq: renderHQ, dashboard: renderDashboard, activity: renderActivity, issues: renderIssues, decisions: renderDecisions, evidence: renderEvidence, more: renderMore };

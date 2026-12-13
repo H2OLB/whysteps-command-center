@@ -189,7 +189,7 @@ function create(host, H) {
   function drawScreen(d) {
     const g = cc.getContext('2d'); g.fillStyle = '#0f1b24'; g.fillRect(0, 0, 512, 300);
     g.fillStyle = '#9fd3ff'; g.font = '600 30px sans-serif'; g.fillText('WhySteps · command center', 22, 46);
-    const rows = [['Urgent problems', d.urgent, '#ff8a80'], ['Decisions for you', d.decisions, '#ffd180'], ['Waiting on AI', d.waitingAI, '#80d8ff'], ['Website', d.website, d.website === 'Published' ? '#a5d6a7' : '#ffd180']];
+    const rows = [['Urgent problems', d.urgent, '#ff8a80'], ['Decisions for you', d.decisions, '#ffd180'], ['Open jobs', d.waitingAI, '#80d8ff'], ['Website', d.website, d.website === 'Published' ? '#a5d6a7' : '#ffd180']];
     rows.forEach(([k, v, c], i) => { g.fillStyle = '#cfd8dc'; g.font = '26px sans-serif'; g.fillText(k, 22, 100 + i * 52); g.fillStyle = c; g.font = '700 34px sans-serif'; g.textAlign = 'right'; g.fillText(String(v), 490, 100 + i * 52); g.textAlign = 'left'; });
     g.fillStyle = '#607d8b'; g.font = '20px sans-serif'; g.fillText('From GitHub ' + d.at, 22, 290);
     ccTex.needsUpdate = true;
@@ -336,7 +336,7 @@ function create(host, H) {
       Object.values(labels).forEach(b => b.classList.toggle('on', !!((b._pick.team && b._pick.team === d.team) || (b._pick.room && b._pick.room === d.room && d.room !== 'office'))));
       const mb = label('mail', '📮', '#c2410c', { mail: true }, 'mail'); setLabel(mb, '📮', d.mail || '', d.mail ? `Your 📮 box: ${d.mail} ready to send` : 'Your 📮 box: empty'); mb._pos = new T.Vector3(3.6 + F2.x, Y2 + .2, -1.9 + F2.z);
       flag.rotation.z = d.mail ? 0 : -Math.PI / 2; flagTop.visible = !!d.mail;
-      Object.entries(d.ai || {}).forEach(([k, st]) => { const rb = robots[k]; if (rb) rb.userData.tip.material = M(st === 'busy' ? '#ff7043' : st === 'wait' ? '#ffca28' : '#66bb6a', { emissive: st === 'busy' ? '#ff7043' : st === 'wait' ? '#ffca28' : '#66bb6a', emissiveIntensity: .8 }); });
+      Object.entries(d.ai || {}).forEach(([k, st]) => { const rb = robots[k]; if (rb) rb.userData.tip.material = M(st === 'busy' ? '#ff7043' : st === 'wait' ? '#ffca28' : '#94a3b8', { emissive: st === 'busy' ? '#ff7043' : st === 'wait' ? '#ffca28' : '#94a3b8', emissiveIntensity: .8 }); });
       drawScreen(d.screen);
       setVisitor(d.brk ? null : d.visitor); setLine(d.brk ? [] : d.line || []);
       if (d.hibaSvg && !hiba.userData.drawn) { hiba.userData.drawn = true; hiba.remove(hibaMesh); hiba.add(charSprite(d.hibaSvg, 2.0)); }

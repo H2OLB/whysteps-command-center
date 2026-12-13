@@ -8,7 +8,7 @@
    Loaded before app.js. app.js keeps its helpers inside one block, so it hands them in (window.WSCampus(K))
    and gets back the screens it shows. */
 window.WSCampus = K => {
-const { S, view, esc, icon, src, fmt, plural, CH, openSheet, toast, sendOut, body, openGH, newIssueURL, SECRET, THREADS, WORKSPACES, pendingList, stateOf, st } = K;
+const { S, view, esc, icon, src, fmt, plural, CH, openSheet, toast, sendOut, body, openGH, newIssueURL, SECRET, THREADS, WORKSPACES, pendingList, pendingCount, stateOf, st } = K;
 
 const CX_ROUTE = ['office', 'lab', 'studio', 'school', 'family', 'ministry'];
 const CX_STEP = { office: 'Built', lab: 'Lab', studio: 'Studio', school: 'School', family: 'Parents', ministry: 'Audit' };
@@ -390,7 +390,7 @@ function cxJobSheet(id) {
 function cxOfficeJobs(w) {
   const mine = cxJobs().filter(j => j.owner === w.id), open = mine.filter(j => j.status !== 'done').sort((a, b) => CX_ORDER[a.status] - CX_ORDER[b.status]);
   const active = open.filter(j => j.status === 'moving' || j.status === 'sent-back'), waiting = open.filter(j => j.status === 'not-started'), done = mine.filter(j => j.status === 'done');
-  const pill = active.length ? `<span class="cx-pill busy">Working now · ${plural(active.length, 'job')}</span>` : `<span class="cx-pill">No job moving right now</span>`;
+  const pill = active.length ? `<span class="cx-pill busy">Recorded in progress or returned · ${plural(active.length, 'job')}</span>` : `<span class="cx-pill">No job marked in progress</span>`;
   return `<section class="cx-office" aria-label="${esc(w.id)}'s jobs"><p class="eyebrow">Office visit</p>${pill}
     <div class="cx-cards">${active.map(j => cxJobCard(j, { owner: false })).join('') || '<p class="small muted">No job is moving or sent back for this AI.</p>'}</div>
     ${waiting.length ? `<details class="cx-wait"><summary>${plural(waiting.length, 'job')} not started yet</summary><div class="cx-cards">${waiting.map(j => cxJobCard(j, { owner: false })).join('')}</div></details>` : ''}
@@ -824,5 +824,5 @@ document.addEventListener('click', async e => {
     const box = t.closest('.cx-look'); if(box)box.textContent='Reply sent.'; return; }
   if (t.hasAttribute('data-cxdoor')) { CX.door = t.dataset.cxdoor || null; const y = scrollY; cxBuilding('school'); scrollTo(0, y); }
 });
-return { renderWork, renderCampus, cxOfficeJobs, cxMeetingHTML };
+return { attention, cxBucket, cxLabels, jobGuide, renderWork, renderCampus, cxOfficeJobs, cxMeetingHTML };
 };
