@@ -115,3 +115,4 @@ body:has(#sheet:not([hidden])) .live-feed { display: none; }
 .officeHub :is(.jobline,h3,p,details){width:100%;margin:5px 0}
 .officeHub h3{margin-top:15px}
 .officeHub details{padding:10px;background:#eff6f4;border-radius:10px}
+#websiteReview{border:none;border-radius:18px;padding:22px;max-width:min(460px,90vw);color:#193e45}#websiteReview::backdrop{background:#102f37aa}#websiteReview textarea{width:100%;height:12rem}

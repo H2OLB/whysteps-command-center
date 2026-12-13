@@ -91,7 +91,7 @@ const st = { room: 'office', me: 'desk', mePrev: null, say: '', anim: '', office
 const TABS = [['work', 'Work', 'Work'], ['campus', 'Campus', 'Campus'], ['now', 'Now', 'Now'], ['hq', 'Experts', 'Experts'], ['messages', 'Messages', 'Messages'], ['decisions', 'Decisions', 'Decisions'],
   ['dashboard', 'Project status', 'Status'], ['issues', 'Issues', 'Issues'], ['activity', 'Activity', 'Activity'], ['evidence', 'Evidence', 'Files'], ['more', 'More', 'More']];
 function renderTabs() {
-  const w = S.website && S.website.preview; const wb = $('#siteBtn'); if (SITE_LOCAL && wb) { wb.href = 'site/index.html'; wb.hidden = false; wb.title = 'Open the latest WhySteps website, built from main ' + WS_SITE.commit; } else if (w && wb) { wb.href = w.url; wb.hidden = false; wb.title = 'Open Latest WhySteps Website · ' + S.website.status; }
+  const w = S.website && S.website.preview; const wb = $('#siteBtn'); if (SITE_LOCAL && wb) { wb.href = 'site/index.html'; wb.hidden = false; wb.title = 'Open the latest WhySteps website, built from main ' + WS_SITE.commit; } else if (w && wb) { wb.href = '#websiteReview'; wb.removeAttribute('target'); wb.hidden=false; wb.title='Check the merged website version'; }
   const counts = { now: nowItems().u.length, issues: openP0.length, decisions: pendingCount() };
   $('#tabs').innerHTML = TABS.map(([id, long, sh]) => {
     const active = st.view === id || (id === 'more' && ['dashboard', 'issues', 'activity', 'evidence'].includes(st.view));
@@ -296,7 +296,7 @@ function websiteHTML() {
   const republish = `Please republish the existing "WhySteps · Customer website" Artifact from main in H2ONLB/whysteps, following CLAUDE.md: run every test suite first, republish only the changed files in patch mode, then post the publish record on GitHub (internal/command-center/README.md, "Website publish records") with the version and the commit it was built from.`;
   return `<section class="card site" aria-labelledby="siteTitle"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 id="siteTitle">The customer website</h2>
       <p class="small muted">The one private preview “WhySteps · Customer website”, owned by the Hiba account. It changes only when Claude Hiba republishes it after a merge; a merge alone does not update it.</p></div>
-      ${w.preview ? `<a class="primary" href="${esc(w.preview.url)}" target="_blank" rel="noopener">Open Latest WhySteps Website ${icon('ext')}</a>` : '<span class="pill">No website link recorded</span>'}</div>
+      ${w.preview ? `<a class="primary" href="${esc(w.preview.url)}" target="_blank" rel="noopener">Older preview · version unverified ${icon('ext')}</a>` : '<span class="pill">No website link recorded</span>'}</div>
     ${w.preview && !w.preview.confirmed ? `<p class="small muted">Link as recorded in ${esc(w.preview.recordedIn || 'the repo')} ${src(w.preview.source)}; not yet confirmed from the Hiba account (set it in internal/command-center/config.json once confirmed).</p>` : w.preview ? `<p class="small muted">Link confirmed by ${esc(w.preview.confirmedBy)}, ${fmt(w.preview.confirmedAt)}.</p>` : ''}
     <div class="grid"><div>
       <dl class="kv"><dt>Status</dt><dd><span class="state ${cls}" style="display:inline-block"><strong>${esc(w.status)}</strong></span><div class="small muted">${esc(w.statusWhy || '')}</div></dd>
@@ -1472,7 +1472,7 @@ function stationPanel(me) {
     `<ul class="list small">${THREADS.slice(0, 4).map(t => `<li><button class="linkbtn" type="button" data-thread="${t.n}">#${t.n} ${esc(t.title)}</button><div class="meta"><span>To ${esc(t.to.join(', ') || 'not stated')}</span><span>${plural(t.comments.length, 'reply', 'replies')}</span></div></li>`).join('') || '<li class="muted">No threads yet.</li>'}</ul>
      <div class="row"><a class="primary" href="#messages">Open Team Messages</a><button class="ghost" type="button" data-compose="All three">Write a message</button></div>`;
   if (me === 'ai') return back + head('AI corner', 'Walking into the AI lab…') + `<button class="primary" type="button" data-room="ai">Go into the AI lab</button>`;
-  if (me === 'website') return back + (w ? head('Website screen', esc(w.statusWhy || '')) + `<p><span class="pill ${w.status === 'Published' ? 'good' : /awaiting/i.test(w.status) ? 'bad' : ''}">${esc(w.status)}</span></p>${w.preview ? `<a class="primary" href="${esc(w.preview.url)}" target="_blank" rel="noopener">Open Latest WhySteps Website ${icon('ext')}</a>` : ''}<p class="small"><a href="#dashboard">What changed on the website →</a></p>` : head('Website screen', 'No website record.'));
+  if (me === 'website') return back + (w ? head('Website screen', esc(w.statusWhy || '')) + `<p><span class="pill ${w.status === 'Published' ? 'good' : /awaiting/i.test(w.status) ? 'bad' : ''}">${esc(w.status)}</span></p>${w.preview ? `<a class="primary" href="${esc(w.preview.url)}" target="_blank" rel="noopener">Older preview · version unverified ${icon('ext')}</a>` : ''}<p class="small"><a href="#dashboard">What changed on the website →</a></p>` : head('Website screen', 'No website record.'));
   if (me === 'coffee') return back + head('Coffee machine', 'Walking into the coffee room…') + `<button class="primary" type="button" data-room="coffee">Go into the coffee room</button>`;
   if (me === 'meeting') return back + head('Meeting room', 'Walking into the meeting room…') + `<button class="primary" type="button" data-room="meeting">Go into the meeting room</button>`;
   if (me === 'door') return back + head('Door to the Experts hall', 'Walking into the Experts hall…') + `<button class="primary" type="button" data-room="experts">Go into the Experts hall</button>`;
@@ -1618,7 +1618,7 @@ function renderNow() {
     <div class="now-grid">
       <section class="panel"><h2>Recorded workspace activity</h2><p class="small muted">From their last recorded work on GitHub. Session status is unverified.</p>${WORKSPACES.map(aiNow).join('')}</section>
       ${w ? `<section class="panel site-mini"><h2>Customer website</h2><p><span class="pill ${w.status === 'Published' ? 'good' : /awaiting/i.test(w.status) ? 'bad' : ''}">${esc(w.status)}</span></p><p class="small muted">${esc(w.statusWhy || '')}</p>
-        ${w.preview ? `<a class="primary wide" href="${esc(w.preview.url)}" target="_blank" rel="noopener">Open Latest WhySteps Website ${icon('ext')}</a>` : ''}<p class="small"><a href="#dashboard">Website details and project status →</a></p></section>` : ''}
+        ${w.preview ? `<a class="primary wide" href="${esc(w.preview.url)}" target="_blank" rel="noopener">Older preview · version unverified ${icon('ext')}</a>` : ''}<p class="small"><a href="#dashboard">Website details and project status →</a></p></section>` : ''}
     </div>
     ${missionsHTML()}
     ${celebrateHTML()}

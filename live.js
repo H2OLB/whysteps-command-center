@@ -170,6 +170,42 @@ function teamRoom(){
  });
 }
 
+function websiteReview(){
+ const button=document.getElementById('siteBtn');
+ const panel=document.createElement('dialog');
+ panel.id='websiteReview';
+ panel.innerHTML='<form method="dialog"><button class="ghost">Close</button></form><h2>Website review</h2><p role="status"></p><p>Every reviewer should check the same merged version. A private shared website address has not been verified.</p><button class="primary" disabled>Copy team instructions</button><textarea readonly hidden aria-label="Team instructions"></textarea><p><a target="_blank" rel="noopener noreferrer" hidden>Older Claude preview · version unverified</a></p>';
+ document.body.append(panel);
+ const status=panel.querySelector('[role=status]'),copy=panel.querySelector('.primary'),note=panel.querySelector('textarea'),old=panel.querySelector('a');
+ let seq=0;
+ async function refresh(){
+  if(!panel.open)return;
+  const n=++seq;
+  copy.disabled=true;note.hidden=true;note.value='';copy.textContent='Copy team instructions';status.textContent='Checking main…';
+  try{
+   const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/commits/main',{headers:{Authorization:'Bearer '+get(K.key)},cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(12000)});
+   if(!r.ok)throw Error();
+   const data=await r.json();
+   if(n!==seq)return;
+   if(!/^[a-f0-9]{40}$/.test(data.sha))throw Error();
+   status.textContent='Latest main · '+data.sha.slice(0,10)+' · checked '+hm(new Date())+' Beirut';
+   note.value='Review H2ONLB/whysteps main at '+data.sha+'. Use the private web/ app with the app/ lesson player. In a trusted private clone follow the shared review instructions in PR #452. Use demo data only. Compare Home and School at 390, 820 and 1440 px. Report commit, route, language, viewport and evidence. Recheck main before handing off. If it changed, repeat affected checks. Report access problems. Do not substitute an older preview, launch, register users, or start paid work without approval.';
+   copy.disabled=false;
+  }catch{if(n===seq)status.textContent='Could not verify main. Check your connection and try again.'}
+ }
+ button.addEventListener('click',e=>{
+  if(window.WS_SITE)return;
+  e.preventDefault();
+  const url=window.WS_SNAPSHOT?.website?.preview?.url;
+  if(/^https:\/\/claude\.ai\/artifact\//.test(url)){old.href=url;old.hidden=false}
+  panel.showModal();refresh();
+ });
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(note.value);copy.textContent='Copied'}
+  catch{note.hidden=false;note.select()}
+ };
+ document.addEventListener('boardchecked',refresh);
+}
 function controls(){
  const host=document.getElementById('manage');
  host.hidden=false;
@@ -520,7 +556,7 @@ async function boot() {
   if (L.booted) return; L.booted = true;
   window.WS_SNAPSHOT = JSON.parse(JSON.stringify(L.data)); // app.js gets its own copy, so L.data stays as it was
   for (const f of ['send.js', 'characters.js', 'campus.js', 'app.js']) await load(f);
-  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();teamRoom();window.startStudio(()=>get(K.key));delete window.startStudio;applyWhenFree();
+  window.reviewPost=window.makeSender(()=>get(K.key));delete window.makeSender;controls();websiteReview();teamRoom();window.startStudio(()=>get(K.key));delete window.startStudio;applyWhenFree();
   load('hq3d.js', true); load('campus3d.js', true);
   paint(); feedDraw(false);
 }
