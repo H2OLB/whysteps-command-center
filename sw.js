@@ -1,4 +1,4 @@
-const version='whysteps-shell-20261213-4';
+const version='whysteps-shell-20261213-5';
 const files=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','styles.css','campus.css','live.css','live.js','send.js','app.js','campus.js','characters.js','hq3d.js','campus3d.js','vendor/three/r187/three.core.js','vendor/three/r187/three.module.js'];
 const allowed=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{

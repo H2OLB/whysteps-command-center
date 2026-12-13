@@ -158,9 +158,40 @@ function controls(){
  const host=document.getElementById('manage');
  host.hidden=false;
  const result=host.querySelector('[role=status]');
+ const repo='https://api.github.com/repos/H2ONLB/whysteps/';
+ const tasks='https://api.github.com/agents/repos/H2ONLB/whysteps/tasks';
+ const request=(url,method='GET')=>fetch(url,{method,headers:{Authorization:'Bearer '+get(K.key),'X-GitHub-Api-Version':'2026-03-10'},redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
+ const eligible=x=>Number.isSafeInteger(x.id)&&x.status==='completed'&&x.conclusion==='failure'&&
+  x.head_branch==='main'&&x.head_repository?.full_name==='H2ONLB/whysteps'&&
+  x.path==='.github/workflows/command-center-data.yml'&&['push','schedule'].includes(x.event);
+ const attempted=new Set();
+ function retry(card,run,detail){
+  const key=run.id+'-'+run.run_attempt;
+  const btn=document.createElement('button');
+  btn.className='primary';btn.textContent='Retry failed jobs';
+  btn.disabled=attempted.has(key);
+  btn.onclick=async e=>{
+   if(!e.isTrusted||attempted.has(key)||!confirm('Retry failed Command Center data jobs on main? This can update the board and consume GitHub Actions minutes.'))return;
+   btn.disabled=true;
+   const url=repo+'actions/runs/'+run.id;
+   try{
+    const [a,b]=await Promise.all([request(url),request(repo+'commits/main')]);
+    if(!a.ok||!b.ok)throw Error();
+    const x=await a.json(),head=await b.json();
+    if(!eligible(x)||x.id!==run.id||x.run_attempt!==run.run_attempt||!head.sha||head.sha!==x.head_sha||!card.isConnected){
+     detail.textContent='Run or branch changed. Refresh Actions.';return;
+    }
+    attempted.add(key);
+    const r=await request(url+'/rerun-failed-jobs','POST');
+    detail.textContent=r.ok?'Retry requested. Check Actions for progress.':r.status===403?'Retry denied. Check Actions write access.':'Check Actions before retrying ('+r.status+').';
+   }catch{detail.textContent=attempted.has(key)?'Result unknown. Check Actions before retrying.':'Could not verify this run. Nothing sent.'}
+  };
+  card.append(btn);
+ }
  const resources={
   pulls:['Pull requests','pulls?state=open&per_page=30',a=>a.map(x=>['#'+x.number+' '+x.title,x.draft?'Draft':'Open',x.number])],
-  runs:['Actions','actions/runs?per_page=12',a=>a.workflow_runs.map(x=>[x.name,x.conclusion||x.status])],
+  runs:['Actions','actions/runs?per_page=12',a=>a.workflow_runs.map(x=>[x.name+' #'+x.run_number,x.head_branch+' · '+(x.conclusion||x.status),null,x])],
+  agents:['Agent tasks',tasks,a=>a.tasks.map(x=>[x.name||'GitHub task',x.state])],
   deployments:['Deployments','deployments?per_page=10',a=>a.map(x=>[x.environment,x.ref+' · '+x.created_at.slice(0,10)])],
   statuses:['Commit statuses','commits/main/status',a=>a.statuses.map(x=>[x.context,x.state])],
   environments:['Environments','environments',a=>a.environments.map(x=>[x.name,x.protection_rules?.length? 'Protection rules configured':'Environment'])]
@@ -173,17 +204,18 @@ function controls(){
    const id=++current;
    result.textContent='Checking '+label+'…';
    try{
-    const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/'+path,{headers:{Authorization:'Bearer '+get(K.key)},redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
+    const r=await request(path===tasks?tasks:repo+path);
     if(id!==current)return;
     if(!r.ok){result.textContent=label+' unavailable ('+r.status+'). Check repository access and '+label+' read permission.';return}
     const rows=format(await r.json());
     if(id!==current)return;
     result.textContent=label+(rows.length?' · latest '+rows.length:' · no records returned');
-    for(const [name,state,n] of rows){
+    for(const [name,state,n,run] of rows){
      const card=document.createElement('div');card.className='card';
      const title=document.createElement('strong');title.textContent=name;
      const detail=document.createElement('p');detail.textContent=state;
      card.append(title,detail);
+     if(run&&eligible(run))retry(card,run,detail);
      if(n){
       const note=document.createElement('textarea'),reply=document.createElement('button');
       note.placeholder='Feedback on #'+n;note.setAttribute('aria-label',note.placeholder);
@@ -231,7 +263,7 @@ function keyForm(msg) {
       <li>Open <a href="https://github.com/settings/personal-access-tokens/new?name=WhySteps%20Desk&amp;contents=read&amp;issues=write" target="_blank" rel="noopener">GitHub’s fine-grained key setup</a>.</li>
       <li>Name: <em>Command Center</em>. Choose an expiration date.</li>
       <li>Repository access: <strong>Only select repositories</strong> → <strong>H2ONLB/whysteps</strong>.</li>
-      <li>Permissions: <strong>Contents → Read-only</strong> and <strong>Issues → Read and write</strong> for direct sending. Leave all other optional permissions off.</li>
+      <li>Permissions: <strong>Contents → Read-only</strong> and <strong>Issues → Read and write</strong> for direct sending. Optional controls use read access for Pull requests, Agent tasks, Commit statuses, Deployments and Environments. Actions needs read access for viewing or read and write for retries. Leave Workflows and Administration off.</li>
       <li>Copy the key and paste it here. Don't paste it anywhere else.</li></ol></details>
   </form></div>`;
   $('#liveKeyForm').addEventListener('submit', async e => {
