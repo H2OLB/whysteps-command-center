@@ -267,11 +267,21 @@ function cxThisWeek() {
   const prs = S.pullRequests || [], merged = prs.filter(p => p.state === 'merged' && cxInWeek(p.mergedAt)).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
   const open = prs.filter(p => p.state === 'open').length, jobs = cxJobs();
   const mine = jobs.filter(j => cxBucket(j) === 'me').length + (typeof pendingCount === 'function' ? pendingCount() : 0);
+  const L = cxLaunch(), done = L.filter(j => j.status === 'done').length, left = L.length - done;
+  const weekDone = L.filter(j => j.status === 'done' && cxInWeek(j.doneAt)).length;
+  const end = new Date((S.generated && S.generated.at) || Date.now());
+  const dayKey = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Beirut'}).format(d);
+  const days = [...Array(7)].map((_, i) => { const d = new Date(end.getTime() - (6 - i) * 864e5); return {k: dayKey(d), n: 0, lab: new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Beirut', weekday: 'short'}).format(d)}; });
+  merged.forEach(p => { const k = dayKey(new Date(p.mergedAt)), d = days.find(x => x.k === k); if (d) d.n++; });
+  const max = Math.max(1, ...days.map(d => d.n));
+  const pace = weekDone ? Math.ceil(left / weekDone) : null;
   const clean = t => String(t || '').replace(/^\[[^\]]+\]\s*/, '');
   return `<section class="cx-week" aria-label="This week">
-    <p class="cx-week-t">This week</p>
-    <div class="cx-week-n"><div><b>${merged.length}</b><span>merged</span></div><div><b>${open}</b><span>waiting to merge</span></div><button type="button" class="cx-week-b" data-bucket="me" data-owner=""><b>${mine}</b><span>need you</span></button></div>
-    ${merged.length ? `<ul class="cx-week-l">${merged.slice(0, 5).map(p => `<li>${esc(clean(p.title))} <small>· ${esc(p.account || '')} · ${fmt(p.mergedAt)}</small></li>`).join('')}</ul>` : '<p class="small">Nothing merged in the last 7 days.</p>'}
+    <p class="cx-week-t">Built this week</p>
+    <div class="cx-week-n"><div><b>${merged.length}</b><span>pieces of work finished</span></div><div><b>+${weekDone}</b><span>launch jobs done</span></div><button type="button" class="cx-week-b" data-bucket="me" data-owner=""><b>${mine}</b><span>need you</span></button></div>
+    <div class="cx-days" role="img" aria-label="Work finished per day, last 7 days: ${days.map(d => d.lab + ' ' + d.n).join(', ')}">${days.map(d => `<div class="cx-day"><span class="cx-day-n">${d.n || ''}</span><i style="height:${Math.round(d.n / max * 56) + 2}px"></i><small>${d.lab}</small></div>`).join('')}</div>
+    <p class="cx-pace">${pace ? `At this week's speed, the ${left} remaining launch jobs take about <strong>${pace} week${pace === 1 ? '' : 's'}</strong>.` : `${left} launch jobs to go.`} <span class="small">(${done} of ${L.length} done · ${open} waiting to merge)</span></p>
+    ${merged.length ? `<details class="cx-week-d"><summary>What was built (latest ${Math.min(8, merged.length)})</summary><ul class="cx-week-l">${merged.slice(0, 8).map(p => `<li>${esc(clean(p.title))} <small>· ${esc(p.account || '')} · ${fmt(p.mergedAt)}</small></li>`).join('')}</ul></details>` : ''}
   </section>`;
 }
 function cxLaunchBar() {
@@ -351,7 +361,7 @@ function renderWork() {
     <p class="small">${cxJobs().length} total jobs · ${L.length} for launch · ${after.length} other jobs</p>
     <p id="offlineNote" role="status" ${navigator.onLine?"hidden":""}>Offline · Showing saved records. Reconnect to refresh.</p>
     ${cxThisWeek()}
-    ${L.length ? cxLaunchBar() + phoneBoard() + cxScheduleHTML() : '<div class="empty">The job list (docs/launch-jobs.json) is not in this snapshot yet. Refresh the office after it is merged.</div>'}
+    ${L.length ? phoneBoard() + cxScheduleHTML() : '<div class="empty">The job list (docs/launch-jobs.json) is not in this snapshot yet. Refresh the office after it is merged.</div>'}
     ${L.length ? cxFlatMap() : ''}
     <nav class="cx-go" aria-label="Places">
       <a class="primary" href="#campus">🏫 Campus</a><a class="ghost" href="#now">🏢 Your 3D office</a><a class="ghost" href="#campus-meeting">🗣 Meeting room</a>
