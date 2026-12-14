@@ -263,30 +263,38 @@ function cxInWeek(v) {
   const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T12:00:00Z' : v).getTime(), now = new Date((S.generated && S.generated.at) || Date.now()).getTime();
   return Number.isFinite(t) && now - t <= 7 * 864e5 && t <= now + 864e5;
 }
+function cxWeekDays() {
+  const end = new Date((S.generated && S.generated.at) || Date.now());
+  const key = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Beirut'}).format(d);
+  return [...Array(7)].map((_, i) => { const d = new Date(end.getTime() - (6 - i) * 864e5); return {k: key(d), n: 0, lab: new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Beirut', weekday: 'short'}).format(d)}; });
+}
+function cxBeirutDay(v) { return v ? new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Beirut'}).format(new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T12:00:00Z' : v)) : ''; }
+function cxInWeek(v) { const k = cxBeirutDay(v), days = cxWeekDays(); return !!k && k >= days[0].k && k <= days[6].k; }
 function cxThisWeek() {
-  const prs = S.pullRequests || [], merged = prs.filter(p => p.state === 'merged' && cxInWeek(p.mergedAt)).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
-  const open = prs.filter(p => p.state === 'open').length, jobs = cxJobs();
-  const mine = jobs.filter(j => cxBucket(j) === 'me').length + (typeof pendingCount === 'function' ? pendingCount() : 0);
+  const prs = S.pullRequests || [], days = cxWeekDays(), first = days[0].k;
+  const merged = prs.filter(p => p.state === 'merged' && cxInWeek(p.mergedAt)).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+  merged.forEach(p => { const d = days.find(x => x.k === cxBeirutDay(p.mergedAt)); if (d) d.n++; });
+  const open = prs.filter(p => p.state === 'open').length;
+  const closedKnown = prs.every(p => p.state !== 'closed' || p.closedAt);
+  const was = closedKnown ? prs.filter(p => cxBeirutDay(p.createdAt) < first && !(p.state === 'merged' && cxBeirutDay(p.mergedAt) < first) && !(p.state === 'closed' && cxBeirutDay(p.closedAt) < first)).length : null;
+  const jobsMine = cxJobs().filter(j => cxBucket(j) === 'me').length;
+  const decisions = typeof pendingCount === 'function' ? pendingCount() : 0;
   const L = cxLaunch(), done = L.filter(j => j.status === 'done').length, left = L.length - done;
   const weekDone = L.filter(j => j.status === 'done' && cxInWeek(j.doneAt)).length;
-  const end = new Date((S.generated && S.generated.at) || Date.now());
-  const dayKey = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Beirut'}).format(d);
-  const days = [...Array(7)].map((_, i) => { const d = new Date(end.getTime() - (6 - i) * 864e5); return {k: dayKey(d), n: 0, lab: new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Beirut', weekday: 'short'}).format(d)}; });
-  merged.forEach(p => { const k = dayKey(new Date(p.mergedAt)), d = days.find(x => x.k === k); if (d) d.n++; });
-  const max = Math.max(1, ...days.map(d => d.n));
-  const pace = weekDone ? Math.ceil(left / weekDone) : null;
+  const max = Math.max(1, ...days.map(d => d.n)), pace = weekDone ? Math.ceil(left / weekDone) : null;
   const clean = t => String(t || '').replace(/^\[[^\]]+\]\s*/, '');
-  return `<section class="cx-week" aria-label="This week">
+  return `<section class="cx-week" aria-label="Built this week">
     <p class="cx-week-t">Built this week</p>
-    <div class="cx-week-n"><div><b>${merged.length}</b><span>pieces of work finished</span></div><div><b>+${weekDone}</b><span>launch jobs done</span></div><button type="button" class="cx-week-b" data-bucket="me" data-owner=""><b>${mine}</b><span>need you</span></button></div>
+    <div class="cx-week-n"><div><b>${merged.length}</b><span>pieces of work finished</span></div><div><b>${open}</b><span>waiting to merge${was === null ? '' : ` · was ${was}`}</span></div>${jobsMine || !decisions ? `<button type="button" class="cx-week-b" data-bucket="me" data-owner=""><b>${jobsMine + decisions}</b><span>need you</span></button>` : `<a class="cx-week-b" href="#decisions"><b>${decisions}</b><span>need you</span></a>`}</div>
+    ${jobsMine && decisions ? `<p class="small">Need you: ${plural(jobsMine, 'job')} (tap the number) and <a href="#decisions">${plural(decisions, 'formal decision')}</a>.</p>` : ''}
     <div class="cx-days" role="img" aria-label="Work finished per day, last 7 days: ${days.map(d => d.lab + ' ' + d.n).join(', ')}">${days.map(d => `<div class="cx-day"><span class="cx-day-n">${d.n || ''}</span><i style="height:${Math.round(d.n / max * 56) + 2}px"></i><small>${d.lab}</small></div>`).join('')}</div>
-    <p class="cx-pace">${pace ? `At this week's speed, the ${left} remaining launch jobs take about <strong>${pace} week${pace === 1 ? '' : 's'}</strong>.` : `${left} launch jobs to go.`} <span class="small">(${done} of ${L.length} done · ${open} waiting to merge)</span></p>
+    <p class="cx-pace">${pace ? `At this week's speed, the ${left} remaining launch jobs take about <strong>${pace} week${pace === 1 ? '' : 's'}</strong>.` : `${left} launch jobs to go.`}</p>
     ${merged.length ? `<details class="cx-week-d"><summary>What was built (latest ${Math.min(8, merged.length)})</summary><ul class="cx-week-l">${merged.slice(0, 8).map(p => `<li>${esc(clean(p.title))} <small>· ${esc(p.account || '')} · ${fmt(p.mergedAt)}</small></li>`).join('')}</ul></details>` : ''}
   </section>`;
 }
 function cxLaunchBar() {
   const L = cxLaunch(), c = cxCounts(L), pct = L.length ? Math.round(c.done / L.length * 100) : 0;
-  return `<section class="cx-launch" aria-label="Website launch">
+  return `<section class="cx-launch small-bar" aria-label="Website launch">
     <p class="cx-launch-t small-t">Launch: <strong>${c.done} of ${L.length} jobs done</strong>${(n => n ? ` · <span class="cx-up">+${n} this week</span>` : '')(L.filter(j => j.status === 'done' && cxInWeek(j.doneAt)).length)}</p>
     <div class="cx-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${L.length}" aria-valuenow="${c.done}" aria-label="${c.done} of ${L.length} launch jobs done"><span style="width:${pct}%"></span></div>
     <p class="small">${plural(L.length - c.done, 'job')} left before real families try it · <span class="cx-key"><i class="l-done"></i>${c.done} done</span> <span class="cx-key"><i class="l-moving"></i>${c.moving} moving</span> <span class="cx-key"><i class="l-back"></i>${c['sent-back']} sent back</span> <span class="cx-key"><i class="l-new"></i>${c['not-started']} not started</span></p>
@@ -303,7 +311,7 @@ function phoneBoard(){
  const owners=[...new Set(cxJobs().map(j=>j.owner))];
  return `<section class="phonejobs"><h2>My desk & Kanban</h2>${cxDesk()}
  <p class="small">Open a job to read the latest note. Visuals go to Manus first. This filter does not mean Manus is running. Review replies here and tap Send now to confirm.</p>
- <div class="pick"><select aria-label="Queue" id="pq"><option value="launch">Launch jobs</option><option value="me">Needs my attention</option><option value="visual">Manus review</option><option value="answered">Answered · team follow-up</option><option value="queue">Other open work</option><option value="hold">On hold</option><option value="all">All jobs (${cxJobs().length})</option></select>
+ <div class="pick"><select aria-label="Queue" id="pq"><option value="launch">Launch jobs</option><option value="me">Needs my attention</option><option value="visual">Waiting for design check</option><option value="checks">Waiting for team checks</option><option value="answered">Answered · team follow-up</option><option value="queue">Other open work</option><option value="hold">On hold</option><option value="all">All jobs (${cxJobs().length})</option></select>
  <select aria-label="Assigned to" id="po"><option value="">All owners</option>${owners.map(o=>`<option>${esc(o)}</option>`).join('')}</select>
  <input type="search" placeholder="Search jobs" aria-label="Search jobs" id="ps"></div>
  <div id="pboard">${phoneRows(cxLaunch())}</div></section>`;
@@ -361,7 +369,7 @@ function renderWork() {
     <p class="small">${cxJobs().length} total jobs · ${L.length} for launch · ${after.length} other jobs</p>
     <p id="offlineNote" role="status" ${navigator.onLine?"hidden":""}>Offline · Showing saved records. Reconnect to refresh.</p>
     ${cxThisWeek()}
-    ${L.length ? phoneBoard() + cxScheduleHTML() : '<div class="empty">The job list (docs/launch-jobs.json) is not in this snapshot yet. Refresh the office after it is merged.</div>'}
+    ${L.length ? cxLaunchBar() + phoneBoard() + cxScheduleHTML() : '<div class="empty">The job list (docs/launch-jobs.json) is not in this snapshot yet. Refresh the office after it is merged.</div>'}
     ${L.length ? cxFlatMap() : ''}
     <nav class="cx-go" aria-label="Places">
       <a class="primary" href="#campus">🏫 Campus</a><a class="ghost" href="#now">🏢 Your 3D office</a><a class="ghost" href="#campus-meeting">🗣 Meeting room</a>

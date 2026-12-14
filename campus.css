@@ -9,7 +9,8 @@
 .cx-week-t{margin:0 0 8px;font:650 20px/1.25 var(--display)}
 .cx-week-n{display:flex;gap:10px;flex-wrap:wrap}.cx-week-n>*{flex:1;min-width:90px;text-align:left;border:0;background:var(--soft,#f1f5f4);border-radius:12px;padding:10px 12px;color:inherit;font:inherit}
 .cx-week-n b{display:block;font-size:26px;line-height:1.1}.cx-week-n span{font-size:14px}
-.cx-week-b{cursor:pointer}
+.cx-week-b{cursor:pointer;text-decoration:none}
+.cx-launch.small-bar{padding:10px 14px}
 .cx-days{display:flex;gap:6px;align-items:flex-end;height:96px;margin:14px 0 6px}.cx-day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px}.cx-day i{display:block;width:100%;max-width:36px;border-radius:6px 6px 2px 2px;background:#2F9E77}.cx-day small{font-size:12px;opacity:.75}.cx-day-n{font-size:13px;font-weight:650}
 .cx-pace{margin:6px 0 0;line-height:1.5}.cx-week-d{margin-top:8px}.cx-week-d summary{cursor:pointer;font-weight:600}.cx-week-l{margin:10px 0 0;padding-left:18px;line-height:1.6}.cx-week-l small{opacity:.75}
 .cx-launch .small{margin:8px 0 0;color:#E4EEEB;line-height:1.9}
