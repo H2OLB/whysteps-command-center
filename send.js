@@ -6,7 +6,7 @@ window.makeSender = readKey => function(o) {
  if (window.top!==window.self || document.getElementById('reviewPost')) return Promise.resolve(false);
  const thread=Number(o.issue)||0;
  if(o.issue&&(!Number.isSafeInteger(thread)||thread<1))return Promise.resolve(false);
- const root='https://api.github.com/repos/H2ONLB/whysteps/issues';
+ const root='https://api.github.com/repos/H2OLB/whysteps/issues';
  const url=thread?root+'/'+thread+'/comments':root;
  const dialog=document.createElement('dialog');
  dialog.id='reviewPost';
@@ -14,10 +14,10 @@ window.makeSender = readKey => function(o) {
  dialog.innerHTML=`<h2 id="postHeading">Review before sending</h2><p class="destination"></p><strong></strong><pre></pre>
  <p role="status" aria-live="polite"></p>
  <details><summary>Set up sending once</summary>
- <p>In <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub key settings</a>, edit your existing fine-grained key. Limit it to H2ONLB/whysteps. Keep Contents read-only and allow Issues read and write. Save the changes, then return here. Never send your key in a message.</p></details>
+ <p>In <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub key settings</a>, edit your existing fine-grained key. Limit it to H2OLB/whysteps. Keep Contents read-only and allow Issues read and write. Save the changes, then return here. Never send your key in a message.</p></details>
  <div class="row"><button class="ghost" type="button">Cancel</button><button class="primary" type="button">Send now</button></div>`;
  const status=dialog.querySelector('[role=status]'),cancel=dialog.querySelector('.ghost'),send=dialog.querySelector('.primary');
- dialog.querySelector('.destination').textContent='Private · H2ONLB/whysteps · '+(thread?'Reply to #'+thread:'New issue');
+ dialog.querySelector('.destination').textContent='Private · H2OLB/whysteps · '+(thread?'Reply to #'+thread:'New issue');
  dialog.querySelector('strong').textContent=o.title||'';
  dialog.querySelector('pre').textContent=o.body.replace(/^<!-- whysteps-command-center\/1 -->\s*/,'');
  document.body.append(dialog);

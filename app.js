@@ -293,7 +293,7 @@ function websiteHTML() {
   const w = S.website; if (!w) return '';
   const pub = w.lastPublish, latest = w.changes[0];
   const cls = w.status === 'Published' ? 'git' : /awaiting/.test(w.status) ? 'local' : '';
-  const republish = `Please republish the existing "WhySteps · Customer website" Artifact from main in H2ONLB/whysteps, following CLAUDE.md: run every test suite first, republish only the changed files in patch mode, then post the publish record on GitHub (internal/command-center/README.md, "Website publish records") with the version and the commit it was built from.`;
+  const republish = `Please republish the existing "WhySteps · Customer website" Artifact from main in H2OLB/whysteps, following CLAUDE.md: run every test suite first, republish only the changed files in patch mode, then post the publish record on GitHub (internal/command-center/README.md, "Website publish records") with the version and the commit it was built from.`;
   return `<section class="card site" aria-labelledby="siteTitle"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 id="siteTitle">The customer website</h2>
       <p class="small muted">The one private preview “WhySteps · Customer website”, owned by the Hiba account. It changes only when Claude Hiba republishes it after a merge; a merge alone does not update it.</p></div>
       ${w.preview ? `<a class="primary" href="${esc(w.preview.url)}" target="_blank" rel="noopener">Older preview · version unverified ${icon('ext')}</a>` : '<span class="pill">No website link recorded</span>'}</div>
@@ -646,10 +646,10 @@ const EXPLAIN = {
     opts: { 'show the options as a one-page comparison of providers for a Lebanese business': 'The team prepares one simple page comparing the payment companies (fees, cards, how you get paid). You only read it; choosing this commits you to nothing.',
       'not yet': 'Pricing waits until later.' },
     rec: 'No recommendation from the team: the comparison is just information for you.' },
-  'decision-3.8': { what: 'The code lives in the GitHub account H2ONLB. There was a plan to move it to the GitHub account H2OLB.',
+  'decision-3.8': { what: 'The code used to live in the old GitHub account. Hiba moved it to the GitHub account H2OLB on 17 Dec 2026.',
     why: 'Moving changes who owns it and the web links to it. That is an access change, so it needs your yes.',
     opts: { 'still wanted': 'The team moves it with you, step by step, and updates every link. Nothing is lost.',
-      'cancel': 'It stays in H2ONLB, as it is now.' },
+      'cancel': 'Move it back to the old GitHub account.' },
     rec: 'No recommendation from the team: it is about where you want the project to live.' },
 };
 // Plain explanations for the approval-sheet items (reviews/2026-11-22/hiba-approval-sheet.md), so none of them comes to Hiba's office without one (Hiba, 24 Nov 2026).
@@ -749,7 +749,7 @@ function exLiveHTML() {
   const can = LIVE.avail;
   if (EXQ && EXQ.text) return `<div class="bubble-note live"><p class="small muted">Live Claude's explanation (AI: check anything important)</p><p>${esc(EXQ.text)}</p></div>`;
   return can ? `<button class="ghost" type="button" data-exlive="1" ${EXQ && EXQ.busy ? 'disabled' : ''}>${EXQ && EXQ.busy ? 'Live Claude is thinking…' : '💬 Still not clear? Ask Live Claude to explain more simply'}</button><p class="small muted">Uses your Claude allowance.</p>`
-    : `<button class="ghost" type="button" data-copytext="${esc('Please explain this WhySteps decision to me very simply, as if I have no technical background: what it is about, why it matters, what each answer would mean, and what the team recommends. Decision: ' + ((S.decisions.pending.find(x => x.id === (EXQ && EXQ.id)) || {}).title || '') + ' (H2ONLB/whysteps, reviews/2026-11-22/hiba-approval-sheet.md).')}">${icon('copy')}Still not clear? Copy a question for Claude</button>`;
+    : `<button class="ghost" type="button" data-copytext="${esc('Please explain this WhySteps decision to me very simply, as if I have no technical background: what it is about, why it matters, what each answer would mean, and what the team recommends. Decision: ' + ((S.decisions.pending.find(x => x.id === (EXQ && EXQ.id)) || {}).title || '') + ' (H2OLB/whysteps, reviews/2026-11-22/hiba-approval-sheet.md).')}">${icon('copy')}Still not clear? Copy a question for Claude</button>`;
 }
 async function exLive() {
   if (!SAMPLE || !EXQ || EXQ.busy) return;
@@ -1272,7 +1272,7 @@ async function liveShare(to) {
     if (body.length < 6000) { const a = document.createElement('a'); a.href = newIssueURL(title, body, 'meeting,command-center'); a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); toast('🚀 GitHub opened with the discussion. It is saved when you press the green Submit there.'); return; }
     copy(body, 'Discussion').then(() => toast('Long discussion copied. GitHub opens: paste it, then press Submit.')); window.open(`${GH}/issues/new?title=${encodeURIComponent(title)}&labels=meeting,command-center`, '_blank', 'noopener'); return;
   }
-  const ask = `From Hiba's Command Center (WhySteps). Below is a discussion I had with Live Claude, a Claude inside the Command Center page that reads the GitHub snapshot. Please read it, tell me what you agree with, what you would do and anything that is wrong, then ${m ? `add your reply as a comment on GitHub Issue #${m.n} (H2ONLB/whysteps), starting with "**From:** ${to}"` : `record your reply on GitHub in H2ONLB/whysteps as an Issue labelled meeting, starting with "**From:** ${to}"`}.\n\n${tr}`;
+  const ask = `From Hiba's Command Center (WhySteps). Below is a discussion I had with Live Claude, a Claude inside the Command Center page that reads the GitHub snapshot. Please read it, tell me what you agree with, what you would do and anything that is wrong, then ${m ? `add your reply as a comment on GitHub Issue #${m.n} (H2OLB/whysteps), starting with "**From:** ${to}"` : `record your reply on GitHub in H2OLB/whysteps as an Issue labelled meeting, starting with "**From:** ${to}"`}.\n\n${tr}`;
   copy(ask, 'Discussion for ' + to).then(() => toast('Copied. ' + pasteWhere(to)));
 }
 function redrawLive() { const el = $('#livePanel'); if (el) { el.outerHTML = livePanelHTML(); const log = $('#liveLog'); if (log) log.scrollTop = log.scrollHeight; } }
@@ -1698,7 +1698,7 @@ function outboxChanged() {
   if (st.view === 'decisions') { const y = scrollY; renderDecisions(); scrollTo(0, y); }
   const td = document.querySelector('.today'); if (td) td.outerHTML = todayHTML() || '<span class="today" hidden></span>';
 }
-const OUTBOX_ASK = 'Please post my Command Center outbox to GitHub now (H2ONLB/whysteps, internal/command-center/README.md, "Posting the outbox"), then refresh my Command Center and tell me the links.';
+const OUTBOX_ASK = 'Please post my Command Center outbox to GitHub now (H2OLB/whysteps, internal/command-center/README.md, "Posting the outbox"), then refresh my Command Center and tell me the links.';
 /* Option 3 (Hiba, 23 Nov 2026): answers collect in the 📮 box with no popup; one 🚀 Send all opens GitHub once
    with all of them in one post, and Hiba presses Submit once. The snapshot splits the post back into its answers. */
 /* A sent answer that GitHub still does not have after a later refresh did not arrive (for example the green Submit
@@ -2017,7 +2017,7 @@ async function copy(text, what) {
   catch (e) { openSheet(`<h2 id="sheetTitle">Copy this into a Claude chat</h2><p class="small muted">Your browser did not allow copying. Select the text and copy it.</p><pre tabindex="0">${esc(text)}</pre>`); }
 }
 const REFRESH = `Please refresh my WhySteps Command Center from GitHub (internal/command-center/README.md, "Refreshing").
-In H2ONLB/whysteps: fetch main and coordination, run python3 internal/command-center/tools/build_snapshot.py --by <your account>, then republish data/snapshot.js to my Command Center artifact (patch mode, only that file).`;
+In H2OLB/whysteps: fetch main and coordination, run python3 internal/command-center/tools/build_snapshot.py --by <your account>, then republish data/snapshot.js to my Command Center artifact (patch mode, only that file).`;
 $('#refreshBtn').addEventListener('click', () => openSheet(`<h2 id="sheetTitle">Refresh your office</h2>
   <p><strong>It refreshes by itself every day, ready by 9:00 and 18:00</strong> (Beirut time). Each refresh reads GitHub and adds everything Claude Onsi, ChatGPT and Claude Hiba have finished. You chose this on 25 Nov 2026.</p>
   <p><strong>Want it fresh right now?</strong> Your GitHub is private and this page has no key to read it (keys never go in pages), so a Claude chat does an extra refresh for you:</p>
@@ -2096,7 +2096,7 @@ document.addEventListener('click', async e => {
   if (t.id === 'liveClear') { LIVE.msgs = []; redrawLive(); return; }
   if (t.dataset.tonote !== undefined) { const m = LIVE.msgs[+t.dataset.tonote]; MD().text = `Suggested by Live Claude (in this page), checked by Hiba:\n${m.content}`; store.set('meeting-draft', MD()); const ta = $('#meetText'); if (ta) { ta.value = MD().text; ta.focus(); } toast('Copied into your meeting note. Post it when you are happy with it.'); return; }
   if (t.dataset.notekind) { MD().kind = t.dataset.notekind; store.set('meeting-draft', MD()); document.querySelectorAll('[data-notekind]').forEach(b => { b.setAttribute('aria-checked', b === t); b.setAttribute('aria-pressed', b === t); }); return; }
-  if (t.dataset.invite) { const m = meetings()[0]; if (!m) return; return copy(`Please read the WhySteps meeting notes in GitHub Issue #${m.n} (H2ONLB/whysteps, label "meeting") and add your note as a comment. Start it with:
+  if (t.dataset.invite) { const m = meetings()[0]; if (!m) return; return copy(`Please read the WhySteps meeting notes in GitHub Issue #${m.n} (H2OLB/whysteps, label "meeting") and add your note as a comment. Start it with:
 <!-- whysteps-command-center/1 -->
 **From:** ${t.dataset.invite}
 
@@ -2108,7 +2108,7 @@ Keep it short: what you are working on, what you suggest to improve, and anythin
     const m = meetings()[0], isNew = t.id === 'meetNew' || !m;
     const title = `[Meeting] ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: TZ }).format(new Date())}: ${MD().text.trim().slice(0, 50)}`;
     const body = meetingBody(isNew);
-    if (t.id === 'meetClaude') return copy(`Please post this to GitHub in H2ONLB/whysteps (internal/command-center/README.md, "Posting messages"). ${isNew ? `Open a new Issue titled "${title}" with the labels meeting and command-center.` : `Add it as a comment on Issue #${m.n}.`} Post the text exactly, then tell me the link.
+    if (t.id === 'meetClaude') return copy(`Please post this to GitHub in H2OLB/whysteps (internal/command-center/README.md, "Posting messages"). ${isNew ? `Open a new Issue titled "${title}" with the labels meeting and command-center.` : `Add it as a comment on Issue #${m.n}.`} Post the text exactly, then tell me the link.
 
 ${body}`, 'Request for Claude');
     return sendOut({ kind: 'meeting', title: isNew ? title : '', body, labels: 'meeting,command-center', issue: isNew ? null : m.n });
@@ -2212,7 +2212,7 @@ ${body}`, 'Request for Claude');
     readCompose(); const m = messageOut();
     if (!msgDraft.text.trim()) { toast('Write the message first.'); return; }
     if (t.id === 'm-copy') return copy(m.b, 'Message');
-    if (t.id === 'm-claude') return copy(`Please post this to GitHub in H2ONLB/whysteps (internal/command-center/README.md, "Posting messages"). ${m.t ? `Add it as a comment on Issue #${m.t.n}.` : `Open a new Issue titled "${m.title}" with the label command-center.`} Post the text exactly as written below, then tell me the link.\n\n${m.b}`, 'Request for Claude');
+    if (t.id === 'm-claude') return copy(`Please post this to GitHub in H2OLB/whysteps (internal/command-center/README.md, "Posting messages"). ${m.t ? `Add it as a comment on Issue #${m.t.n}.` : `Open a new Issue titled "${m.title}" with the label command-center.`} Post the text exactly as written below, then tell me the link.\n\n${m.b}`, 'Request for Claude');
     if (SECRET.test(m.b)) { toast('That looks like a password or key. Never put it on GitHub.'); return; }
     if(!await sendOut({ kind: 'message', title: m.t ? '' : m.title, body: m.b, labels: 'command-center', issue: m.t ? m.t.n : null }))return;
     const status=document.querySelector('#compose .state');
@@ -2231,7 +2231,7 @@ ${body}`, 'Request for Claude');
     const id = card.dataset.dec, d = drafts[id] || {}, p = pendingList().find(x => x.id === id);
     if (!d.choice && !(d.comment || '').trim()) { toast('Pick an answer or write your decision first.'); return; }
     const m = decisionMessage(p, d);
-    if (t.matches('[data-askclaude]')) return copy(`Please record this founder decision on GitHub in H2ONLB/whysteps (internal/command-center/README.md, "Recording decisions"): open a new Issue titled "${m.title}" with the labels decision and command-center, post the text below exactly, then tell me the link.\n\n${m.body}`, 'Request for Claude');
+    if (t.matches('[data-askclaude]')) return copy(`Please record this founder decision on GitHub in H2OLB/whysteps (internal/command-center/README.md, "Recording decisions"): open a new Issue titled "${m.title}" with the labels decision and command-center, post the text below exactly, then tell me the link.\n\n${m.body}`, 'Request for Claude');
     if(!await sendOut({ kind: 'decision', key: 'dec-' + id, title: m.title, body: m.body, labels: m.labels }))return; return;
   }
 });

@@ -2,7 +2,7 @@ window.startStudio=key=>{
  const $=s=>document.querySelector(s),root=$('#studio'),view=$('#studioView'),list=$('#studioList'),status=$('#studioStatus'),badge=$('#studioBadge');
  const node=(tag,text,cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
  const read=async path=>{
-  const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/issues'+path,{headers:{Authorization:'Bearer '+key()},cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(15000)});
+  const r=await fetch('https://api.github.com/repos/H2OLB/whysteps/issues'+path,{headers:{Authorization:'Bearer '+key()},cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw Error();
   return r.json();
  };
