@@ -111,7 +111,7 @@ function confirmedReply(j){
 document.addEventListener('jobReplies',({detail})=>{
  const next=new Map();
  for(const x of detail){
-  if(x.pull_request||x.user?.login!=='H2ONLB'||!x.body?.startsWith('<!-- whysteps-command-center/1 -->')||!x.body.includes('<!-- wscc:'))continue;
+  if(x.pull_request||!['H2OLB',/* Hiba's old GitHub account: posts made before the 17 Dec 2026 move (#484) */'H2ONLB'].includes(x.user?.login)||!x.body?.startsWith('<!-- whysteps-command-center/1 -->')||!x.body.includes('<!-- wscc:'))continue;
   const id=x.body.match(/^\*\*Job:\*\* (.+)$/m)?.[1]?.trim();
   if(!id||next.has(id))continue;
   const owner=x.body.match(/^\*\*To:\*\* (.+)$/m)?.[1]?.trim();
@@ -183,7 +183,7 @@ const cxPlanLine = j => { const p = cxPlan(j); if (!p) return '';
 const cxStartBtn = j => cxBlocked(j) || j.status === 'done' ? '' : cxPushFor(j) ? `<a class="ghost cx-start" href="${esc(cxPushFor(j).url)}" target="_blank" rel="noopener">▶ Start requested ↗</a>` : `<button class="primary cx-start" type="button" data-cxstart="${esc(j.id)}">▶ Start now</button>`;
 async function cxStartNow(id) {
   const j = cxJobs().find(x => x.id === id); if (!j) return;
-  const codex = j.owner === 'ChatGPT' ? `\n\n@codex please start this job now in H2ONLB/whysteps: read CLAUDE.md, take job "${j.id}" from docs/launch-jobs.json, work on a branch chatgpt/${j.id} and open a pull request.` : '';
+  const codex = j.owner === 'ChatGPT' ? `\n\n@codex please start this job now in H2OLB/whysteps: read CLAUDE.md, take job "${j.id}" from docs/launch-jobs.json, work on a branch chatgpt/${j.id} and open a pull request.` : '';
   const title = `[Push] ${j.title} (job ${j.id})`;
   const b = `<!-- whysteps-command-center/1 -->\n**To:** ${j.owner}\n**From:** Hiba (founder)\n**Project / feature:** Start now: job ${j.id}\n\nHiba pressed ▶ Start now in the Command Center. Make this job your next turn: "${j.title}" (docs/launch-jobs.json, id ${j.id}). Close this Issue when the job has moved on.${codex}`;
   if(!await sendOut({ kind: 'push', key: 'push-' + j.id, title, body: b, labels: 'push,command-center' }))return;
@@ -237,7 +237,7 @@ function cxPassedThrough(id) {
    card with the reason in plain words. Technical details stay behind "Show details". */
 function cxJobCard(j, opts) {
   const o = opts || {}, [cls] = CX_LIGHT[j.status] || CX_LIGHT['not-started'], pct = cxPct(j);
-  const links = (j.links || []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://github.com/H2ONLB/whysteps/', ''))} ↗</a>`).join(' · ');
+  const links = (j.links || []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://github.com/H2OLB/whysteps/', ''))} ↗</a>`).join(' · ');
   return `<article class="cx-job s-${cls}" data-job="${esc(j.id)}">
     <div class="cx-job-h"><span class="cx-light l-${cls}" role="img" aria-label="${esc((CX_LIGHT[j.status] || [])[1] || '')}"></span><h3>${esc(j.title)}</h3></div>
     ${j.status === 'sent-back' ? `<p class="cx-reason"><strong>Sent back by ${esc(j.sentBackBy === 'Hiba' ? 'you' : j.sentBackBy || 'the team')}:</strong> ${esc(j.reason || 'no reason recorded')}</p>` : ''}

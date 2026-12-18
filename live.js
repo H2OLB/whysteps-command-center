@@ -18,7 +18,7 @@ if('serviceWorker' in navigator){
  }).catch(()=>{});
 }
 /* WhySteps Command Center, live version (Hiba's plan, 26 Nov 2026). Used only on the public GitHub Pages copy
-   (H2ONLB/whysteps-command-center); the Claude Artifact copies keep data/snapshot.js and never load this file.
+   (H2OLB/whysteps-command-center); the Claude Artifact copies keep data/snapshot.js and never load this file.
 
    1. Asks once for Hiba's fine-grained GitHub key and keeps it in this browser only (localStorage). Never in code.
    2. Reads snapshot.json from the private repo (branch cc-data, written by .github/workflows/command-center-data.yml)
@@ -30,7 +30,7 @@ if('serviceWorker' in navigator){
       light effect on the 3D campus (none when the person has asked for reduced motion).
    5. If GitHub can't be reached or the key fails, it says so plainly and shows the last data it has. */
 (async () => {
-const API = 'https://api.github.com/repos/H2ONLB/whysteps/contents/snapshot.json?ref=cc-data';
+const API = 'https://api.github.com/repos/H2OLB/whysteps/contents/snapshot.json?ref=cc-data';
 /* The packed copy (29 Nov 2026): the data passed 1 MB and a phone on mobile data got it cut off ("could not be read").
    The update now also saves snapshot.json.gz (about 200 KB); browsers that can unpack it read that one, others the
    plain file. A download that is cut off is tried once more before the page says Offline. */
@@ -118,7 +118,7 @@ window.deskPreferences={
  write:(k,v)=>{if(k!=='live-key')set('wscc-'+k,v)}
 };
 function teamRoom(){
- const root='https://api.github.com/repos/H2ONLB/whysteps/issues';
+ const root='https://api.github.com/repos/H2OLB/whysteps/issues';
  const read=async path=>{
   const r=await fetch(root+path,{headers:{Authorization:'Bearer '+get(K.key)},redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(18000)});
   if(!r.ok)throw Error();
@@ -183,7 +183,7 @@ function websiteReview(){
  panel.append(audit,summary,records);
  let baseline='',running=false;
  const getJSON=async path=>{
-  const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/'+path,{headers:{Authorization:'Bearer '+get(K.key)},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(18000)});
+  const r=await fetch('https://api.github.com/repos/H2OLB/whysteps/'+path,{headers:{Authorization:'Bearer '+get(K.key)},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(18000)});
   if(!r.ok)throw Error();
   return r.json();
  };
@@ -237,7 +237,7 @@ function websiteReview(){
   const n=++seq;
   copy.disabled=true;note.hidden=true;note.value='';copy.textContent='Copy team instructions';status.textContent='Checking main…';
   try{
-   const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/commits/main',{headers:{Authorization:'Bearer '+get(K.key)},cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(12000)});
+   const r=await fetch('https://api.github.com/repos/H2OLB/whysteps/commits/main',{headers:{Authorization:'Bearer '+get(K.key)},cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(12000)});
    if(!r.ok)throw Error();
    const data=await r.json();
    if(n!==seq)return;
@@ -245,7 +245,7 @@ function websiteReview(){
    if(baseline!==data.sha){records.hidden=true;summary.textContent=''}
    baseline=data.sha;audit.disabled=running;
    status.textContent='Latest main · '+data.sha.slice(0,10)+' · checked '+hm(new Date())+' Beirut';
-   note.value='Review H2ONLB/whysteps main at '+data.sha+'. Use the private web/ app with the app/ lesson player. In a trusted private clone follow the shared review instructions in PR #452. Use demo data only. Compare Home and School at 390, 820 and 1440 px. Report commit, route, language, viewport and evidence. Recheck main before handing off. If it changed, repeat affected checks. Report access problems. Do not substitute an older preview, launch, register users, or start paid work without approval.';
+   note.value='Review H2OLB/whysteps main at '+data.sha+'. Use the private web/ app with the app/ lesson player. In a trusted private clone follow the shared review instructions in PR #452. Use demo data only. Compare Home and School at 390, 820 and 1440 px. Report commit, route, language, viewport and evidence. Recheck main before handing off. If it changed, repeat affected checks. Report access problems. Do not substitute an older preview, launch, register users, or start paid work without approval.';
    copy.disabled=false;
   }catch{if(n===seq){baseline='';audit.disabled=records.hidden=true;summary.textContent=''}if(n===seq)status.textContent='Could not verify main. Check your connection and try again.'}
  }
@@ -266,7 +266,7 @@ function controls(){
  const host=document.getElementById('manage');
  host.hidden=false;
  const result=host.querySelector('[role=status]');
- const repo='https://api.github.com/repos/H2ONLB/whysteps/';
+ const repo='https://api.github.com/repos/H2OLB/whysteps/';
  const refresh=$('#fullRefresh'),message=$('#reportResult');
  refresh.onclick=async e=>{
    if(!e.isTrusted||refresh.disabled||!confirm('Request a full report from main? This may use GitHub Actions minutes and interrupt a running report.'))return;
@@ -289,10 +289,10 @@ function controls(){
    }catch{message.textContent='Request status unknown. Check Actions before trying again.'}
    refresh.disabled=false;
  };
- const tasks='https://api.github.com/agents/repos/H2ONLB/whysteps/tasks';
+ const tasks='https://api.github.com/agents/repos/H2OLB/whysteps/tasks';
  const request=(url,method='GET')=>fetch(url,{method,headers:{Authorization:'Bearer '+get(K.key),'X-GitHub-Api-Version':'2026-03-10'},redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
  const eligible=x=>Number.isSafeInteger(x.id)&&x.status==='completed'&&x.conclusion==='failure'&&
-  x.head_branch==='main'&&x.head_repository?.full_name==='H2ONLB/whysteps'&&
+  x.head_branch==='main'&&x.head_repository?.full_name==='H2OLB/whysteps'&&
   x.path==='.github/workflows/command-center-data.yml'&&['push','schedule'].includes(x.event);
  const attempted=new Set();
  function retry(card,run,detail){
@@ -397,7 +397,7 @@ function keyForm(msg) {
     <details><summary>How to make the key (about 2 minutes)</summary><ol>
       <li>Open <a href="https://github.com/settings/personal-access-tokens/new?name=WhySteps%20Desk&amp;contents=read&amp;issues=write" target="_blank" rel="noopener">GitHub’s fine-grained key setup</a>.</li>
       <li>Name: <em>Command Center</em>. Choose an expiration date.</li>
-      <li>Repository access: <strong>Only select repositories</strong> → <strong>H2ONLB/whysteps</strong>.</li>
+      <li>Repository access: <strong>Only select repositories</strong> → <strong>H2OLB/whysteps</strong>.</li>
       <li>Permissions: <strong>Contents → Read-only</strong> and <strong>Issues → Read and write</strong> for direct sending. Optional controls use read access for Pull requests, Agent tasks, Commit statuses, Deployments and Environments. Actions needs read access for viewing or read and write for retries. Leave Workflows and Administration off.</li>
       <li>Copy the key and paste it here. Don't paste it anywhere else.</li></ol></details>
   </form></div>`;
@@ -443,7 +443,7 @@ async function recentWork(){
     'issues/comments?sort=updated&direction=desc&per_page=10&since='+since,
     ...['main','coordination'].map(branch=>'commits?sha='+branch+'&per_page=5&since='+since)];
   const results=await Promise.allSettled(paths.map(async(path,i)=>{
-    const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/'+path,{
+    const r=await fetch('https://api.github.com/repos/H2OLB/whysteps/'+path,{
       headers:{Authorization:'Bearer '+get(K.key)},cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});
     if(!r.ok)throw Error();
     return (await r.json()).map(x=>({
@@ -476,14 +476,14 @@ async function recentWork(){
 async function directJobs(base,key){
   L.jobsAt=null;
   try{
-    const r=await fetch('https://api.github.com/repos/H2ONLB/whysteps/contents/docs/launch-jobs.json?ref=main',{
+    const r=await fetch('https://api.github.com/repos/H2OLB/whysteps/contents/docs/launch-jobs.json?ref=main',{
       headers:{Accept:'application/vnd.github.raw+json',Authorization:'Bearer '+key},
       redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(9000)});
     if(!r.ok)return base;
     const file=await r.json();
     if(file.schema!=='whysteps-launch-jobs/1'||!Array.isArray(file.jobs)||!file.jobs.every(j=>j.id&&typeof j.title==='string'&&j.status))return base;
     L.jobsAt=new Date().toISOString();
-    return {...base,jobs:{...file,history:base.jobs?.history||{},source:'https://github.com/H2ONLB/whysteps/blob/main/docs/launch-jobs.json'}};
+    return {...base,jobs:{...file,history:base.jobs?.history||{},source:'https://github.com/H2OLB/whysteps/blob/main/docs/launch-jobs.json'}};
   }catch{return base}
 }
 async function checkOnce(first) {
@@ -509,8 +509,8 @@ async function checkOnce(first) {
     }
     const was = L.ok; L.ok = true; L.why = ''; paint(); if (!was) feedDraw(false); return 'same'; }
   if (r.status === 401) return fail('GitHub did not accept your key (it may have expired).', 'key');
-  if (r.status === 403 || r.status === 429) return fail(r.headers.get('x-ratelimit-remaining') === '0' ? 'GitHub asked us to wait a few minutes (too many checks).' : 'GitHub refused the key: it may not have Contents read access to H2ONLB/whysteps.', 'key');
-  if (r.status === 404) return fail('GitHub found no live data yet, or the key cannot see H2ONLB/whysteps (it needs Contents: Read-only on that repository).', 'key');
+  if (r.status === 403 || r.status === 429) return fail(r.headers.get('x-ratelimit-remaining') === '0' ? 'GitHub asked us to wait a few minutes (too many checks).' : 'GitHub refused the key: it may not have Contents read access to H2OLB/whysteps.', 'key');
+  if (r.status === 404) return fail('GitHub found no live data yet, or the key cannot see H2OLB/whysteps (it needs Contents: Read-only on that repository).', 'key');
   if (!r.ok) return fail(`GitHub answered with an error (${r.status}).`);
   next=await directJobs(next,key);
   L.etag = r.headers.get('ETag'); L.ok = true; L.why = '';
@@ -556,7 +556,7 @@ function changes(a, b) {
     if (/commit/i.test(x.kind)) ev.push({ fx: 'work', c, text: `${name}: ${x.title}`, url: x.url });
     else if (/^Issue|^Message/.test(x.kind)) ev.push({ fx: 'none', c, text: `${x.kind === 'Issue comment' ? 'New reply' : x.kind}: ${x.title.replace(/^Reply on /, 'on ')}`, url: x.url }); });
   const jobs = new Map((((a.jobs || {}).jobs) || []).map(j => [j.id, j]));
-  (((b.jobs || {}).jobs) || []).forEach(j => { const o = jobs.get(j.id); if (!o) return; const from = atOf(o), to = atOf(j), url = (j.links || [])[0] || 'https://github.com/H2ONLB/whysteps/blob/main/docs/launch-jobs.json';
+  (((b.jobs || {}).jobs) || []).forEach(j => { const o = jobs.get(j.id); if (!o) return; const from = atOf(o), to = atOf(j), url = (j.links || [])[0] || 'https://github.com/H2OLB/whysteps/blob/main/docs/launch-jobs.json';
     if (j.status === 'sent-back' && o.status !== 'sent-back') ev.push({ fx: 'back', from, to, text: `Job sent back to ${stopName(b, to)}: ${j.title}${j.reason ? ' (' + j.reason + ')' : ''}`, url });
     else if (from !== to) ev.push({ fx: j.status === 'done' ? 'done' : 'move', from, to, text: `Job moved from ${stopName(b, from)} to ${stopName(b, to)}: ${j.title}`, url }); });
   return ev;
